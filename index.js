@@ -1,0 +1,702 @@
+import { randomUUID } from 'node:crypto';
+import {
+  API_PATH,
+  MAX_ANSWER_CHARS,
+  MAX_INPUT_CHARS,
+  SYSTEM_PROMPT,
+  buildUserPrompt,
+  extractJsonObject,
+  normalizeResult,
+} from './logic.js';
+import { CoachStore, DOMAIN_SPEC, buildHistoryRecord } from './store.js';
+
+const BASE_PATH = '/api/dsh-requirement-coach';
+const HEALTH_PATH = `${BASE_PATH}/health`;
+const MODELS_PATH = `${BASE_PATH}/models`;
+const HISTORY_PATH = `${BASE_PATH}/history`;
+const HISTORY_DELETE_PATH = `${BASE_PATH}/history/delete`;
+const HISTORY_CLEAR_PATH = `${BASE_PATH}/history/clear`;
+const PREFERENCES_PATH = `${BASE_PATH}/preferences`;
+const MAX_BODY_BYTES = 32 * 1024;
+const REQUEST_TIMEOUT_MS = 90_000;
+const MAX_MODEL_TOKENS = 6000;
+const VERSION = '0.2.0';
+
+export const name = 'requirement-coach';
+export const inject = ['webServer', 'llm', 'agents'];
+
+class HttpError extends Error {
+  constructor(status, code, message) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+function text(value) {
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+function isPlainObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function sendJson(res, status, payload) {
+  if (!res || res.headersSent || res.writableEnded || res.destroyed) return;
+  res.statusCode = status;
+  res.setHeader('content-type', 'application/json; charset=utf-8');
+  res.setHeader('cache-control', 'no-store');
+  res.setHeader('x-content-type-options', 'nosniff');
+  res.end(JSON.stringify(payload));
+}
+
+function failure(status, code, message) {
+  return { ok: false, error: { code, message } };
+}
+
+function safeGet(ctx, serviceName) {
+  try {
+    return typeof ctx.get === 'function' ? ctx.get(serviceName) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function isLoopbackHost(hostHeader) {
+  if (typeof hostHeader !== 'string' || hostHeader.trim() === '') return false;
+  let hostUrl;
+  try {
+    hostUrl = new URL(`http://${hostHeader}`);
+  } catch {
+    return false;
+  }
+  return hostUrl.hostname === '127.0.0.1'
+    || hostUrl.hostname === 'localhost'
+    || hostUrl.hostname === '::1'
+    || hostUrl.hostname === '[::1]';
+}
+
+/**
+ * Local Desktop fetches are loopback and same-origin. Remote clients must be
+ * admitted by DSH's own connection trust; a cross-site browser request is
+ * refused even when it can reach the loopback port.
+ */
+function isLoopbackSameOrigin(req) {
+  const hostHeader = req?.headers?.host;
+  if (!isLoopbackHost(hostHeader)) return false;
+  if (req.headers['sec-fetch-site'] === 'cross-site') return false;
+  const origin = req.headers.origin;
+  if (origin === undefined || origin === null || origin === '') return true;
+  try {
+    return new URL(origin).host === new URL(`http://${hostHeader}`).host;
+  } catch {
+    return false;
+  }
+}
+
+function connectionAdmits(connection, req) {
+  if (!connection || typeof connection.admit !== 'function') return false;
+  try {
+    const admission = connection.admit(req);
+    return admission !== undefined
+      && admission !== null
+      && admission.rejection === undefined
+      && admission.peer !== undefined;
+  } catch {
+    return false;
+  }
+}
+
+function allowedMethod(req, res, isAuthorized, method) {
+  if (!isAuthorized(req)) {
+    sendJson(res, 403, failure(403, 'forbidden', '只允许来自 DSH 的已授权同源请求。'));
+    return false;
+  }
+  if (req.method !== method) {
+    res.setHeader?.('allow', method);
+    sendJson(res, 405, failure(405, 'method_not_allowed', `此接口仅支持 ${method} 请求。`));
+    return false;
+  }
+  return true;
+}
+
+async function readJsonBody(req) {
+  const chunks = [];
+  let total = 0;
+  for await (const chunk of req) {
+    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    total += buffer.length;
+    if (total > MAX_BODY_BYTES) {
+      throw new HttpError(413, 'payload_too_large', '请求内容过大。');
+    }
+    chunks.push(buffer);
+  }
+  if (total === 0) throw new HttpError(400, 'empty_body', '请求内容不能为空。');
+  let parsed;
+  try {
+    parsed = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  } catch {
+    throw new HttpError(400, 'invalid_json', '请求内容不是合法的 JSON。');
+  }
+  if (!isPlainObject(parsed)) {
+    throw new HttpError(400, 'invalid_body', '请求内容格式不正确。');
+  }
+  return parsed;
+}
+
+async function readJsonOrSend(req, res) {
+  try {
+    return await readJsonBody(req);
+  } catch (error) {
+    if (error instanceof HttpError) {
+      sendJson(res, error.status, failure(error.status, error.code, error.message));
+      return null;
+    }
+    throw error;
+  }
+}
+
+function parseModelRef(value) {
+  if (!isPlainObject(value)) throw new HttpError(400, 'invalid_model', '所选模型的格式不正确。');
+  const provider = text(value.provider).slice(0, 200);
+  const model = text(value.model).slice(0, 300);
+  if (!provider || !model) throw new HttpError(400, 'invalid_model', '所选模型缺少提供方或模型标识。');
+  return { provider, model };
+}
+
+function validateRequest(body) {
+  const rawText = typeof body.rawText === 'string'
+    ? body.rawText.replace(/\r\n?/g, '\n').trim()
+    : '';
+  if (!rawText) throw new HttpError(400, 'empty_requirement', '请先写下你的需求，再开始整理。');
+  if (rawText.length > MAX_INPUT_CHARS) {
+    throw new HttpError(400, 'requirement_too_long', `原始需求最多 ${MAX_INPUT_CHARS} 字，请精简后重试。`);
+  }
+
+  let answers = [];
+  if (body.answers !== undefined && body.answers !== null) {
+    if (!Array.isArray(body.answers)) {
+      throw new HttpError(400, 'invalid_answers', '补充回答的格式不正确。');
+    }
+    for (const item of body.answers) {
+      if (!isPlainObject(item)) continue;
+      const question = text(item.question).slice(0, 1000);
+      const answer = text(item.answer);
+      if (!question || !answer) continue;
+      if (answer.length > MAX_ANSWER_CHARS) {
+        throw new HttpError(400, 'answer_too_long', `每条补充回答最多 ${MAX_ANSWER_CHARS} 字。`);
+      }
+      answers.push({ question, answer });
+      if (answers.length >= 4) break;
+    }
+  }
+
+  const sessionId = typeof body.sessionId === 'string' ? body.sessionId.trim().slice(0, 200) : '';
+  const selection = body.selection === undefined || body.selection === null ? null : parseModelRef(body.selection);
+  return { rawText, answers, sessionId, selection };
+}
+
+function normalizeCatalog(raw) {
+  const seen = new Set();
+  const groups = [];
+  for (const group of Array.isArray(raw?.groups) ? raw.groups : []) {
+    if (!isPlainObject(group) || typeof group.id !== 'string' || !group.id) continue;
+    const models = [];
+    for (const model of Array.isArray(group.models) ? group.models : []) {
+      if (!isPlainObject(model) || typeof model.id !== 'string' || !model.id) continue;
+      const key = `${group.id}\u0000${model.id}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      models.push({
+        id: model.id,
+        name: typeof model.name === 'string' && model.name ? model.name : model.id,
+        description: typeof model.description === 'string' ? model.description : '',
+      });
+    }
+    if (models.length) {
+      groups.push({
+        id: group.id,
+        name: typeof group.name === 'string' && group.name ? group.name : group.id,
+        models,
+      });
+    }
+  }
+  const d = raw?.default;
+  const fallback = isPlainObject(d) && typeof d.provider === 'string' && typeof d.model === 'string'
+    ? { provider: d.provider, model: d.model }
+    : null;
+  return { default: fallback, groups };
+}
+
+async function loadModelCatalog(ctx) {
+  const controller = safeGet(ctx, 'modelController');
+  if (controller && typeof controller.catalog === 'function') {
+    return normalizeCatalog(await controller.catalog());
+  }
+  const llm = ctx.llm;
+  const providers = typeof llm.listProviders === 'function' ? llm.listProviders() : [];
+  const groups = [];
+  for (const provider of Array.isArray(providers) ? providers : []) {
+    if (!isPlainObject(provider) || typeof provider.id !== 'string' || !provider.id) continue;
+    let models = [];
+    try {
+      models = await llm.listModels(provider.id);
+    } catch {
+      models = [];
+    }
+    groups.push({
+      id: provider.id,
+      name: provider.name || provider.id,
+      models: (Array.isArray(models) ? models : []).map((model) => ({
+        id: model.id,
+        name: model.name || model.id,
+        description: typeof model.description === 'string' ? model.description : '',
+      })),
+    });
+  }
+  return normalizeCatalog({ default: null, groups });
+}
+
+function findCatalogModel(catalog, ref) {
+  if (!ref) return null;
+  for (const group of catalog.groups) {
+    if (group.id !== ref.provider) continue;
+    const model = group.models.find((item) => item.id === ref.model);
+    if (model) return { provider: group.id, providerName: group.name, model: model.id, modelName: model.name };
+  }
+  return null;
+}
+
+function resolveSelection(ctx, sessionId) {
+  let agent;
+  if (sessionId) {
+    try {
+      agent = ctx.agents.get(sessionId);
+    } catch {
+      agent = undefined;
+    }
+  }
+  const valid = (selection) => selection
+    && typeof selection.provider === 'string' && selection.provider.trim() !== ''
+    && typeof selection.model === 'string' && selection.model.trim() !== '';
+
+  try {
+    const current = agent?.model?.current?.();
+    if (valid(current)) return { provider: current.provider.trim(), model: current.model.trim() };
+  } catch {
+    // Fall through to the saved default route.
+  }
+  try {
+    const fallback = safeGet(ctx, 'agentDefaultModel')?.currentSelection?.();
+    if (valid(fallback)) return { provider: fallback.provider.trim(), model: fallback.model.trim() };
+  } catch {
+    // No default route is available.
+  }
+  return null;
+}
+
+async function assertModelRoutable(ctx, ref) {
+  try {
+    if (typeof ctx.llm.resolveModelInfo === 'function') {
+      await ctx.llm.resolveModelInfo(ref.provider, ref.model);
+      return true;
+    }
+    const catalog = await loadModelCatalog(ctx);
+    return findCatalogModel(catalog, ref) !== null;
+  } catch {
+    return false;
+  }
+}
+
+async function resolveGenerationSelection(ctx, input, store) {
+  if (input.selection) {
+    if (!await assertModelRoutable(ctx, input.selection)) {
+      throw new HttpError(400, 'invalid_model', '所选模型当前不可用，请重新选择。');
+    }
+    return { provider: input.selection.provider, model: input.selection.model, source: 'selected' };
+  }
+  let preferred = null;
+  try {
+    preferred = store ? store.getPreferredModel() : null;
+  } catch {
+    preferred = null;
+  }
+  if (preferred && await assertModelRoutable(ctx, preferred)) {
+    return { provider: preferred.provider, model: preferred.model, source: 'preferred' };
+  }
+  const session = resolveSelection(ctx, input.sessionId);
+  if (session) return { ...session, source: 'session' };
+  return null;
+}
+
+function friendlyModelFailure(input) {
+  const failure = isPlainObject(input) ? input : {};
+  const code = typeof failure.code === 'string' ? failure.code.toUpperCase() : '';
+  if (code === 'MISSING_CREDENTIAL') {
+    return { code: 'missing_credential', message: '当前模型还没有可用的访问凭据，请先在 DSH 设置中配置模型或 API Key。' };
+  }
+  if (code === 'INVALID_CREDENTIAL') {
+    return { code: 'invalid_credential', message: '当前模型的访问凭据无效，请在 DSH 设置中检查。' };
+  }
+  const detail = typeof failure.message === 'string' ? failure.message.trim().slice(0, 300) : '';
+  return {
+    code: code ? code.toLowerCase() : 'model_failed',
+    message: detail ? `模型调用失败：${detail}` : '模型调用失败，请稍后重试。',
+  };
+}
+
+async function callModel(ctx, selection, userPrompt, signal) {
+  let output = '';
+  let finishKind = 'stop';
+  let modelFailure = null;
+  for await (const chunk of ctx.llm.stream({
+    provider: selection.provider,
+    model: selection.model,
+    sessionId: 'dsh-requirement-coach',
+    system: SYSTEM_PROMPT,
+    messages: [{ role: 'user', content: [{ type: 'text', text: userPrompt }] }],
+    maxTokens: MAX_MODEL_TOKENS,
+    signal,
+  })) {
+    if (!chunk || typeof chunk !== 'object') continue;
+    if (chunk.type === 'text-delta' && typeof chunk.text === 'string') {
+      output += chunk.text;
+    } else if (chunk.type === 'finish') {
+      finishKind = chunk.reason?.kind ?? 'stop';
+      if (finishKind === 'error' || finishKind === 'aborted') {
+        modelFailure = chunk.reason?.failure ?? null;
+        break;
+      }
+    } else if (chunk.type === 'error') {
+      finishKind = 'error';
+      modelFailure = chunk.error ?? chunk.failure ?? null;
+      break;
+    }
+  }
+  return { output, finishKind, modelFailure };
+}
+
+async function handleRefine(ctx, req, res, isAuthorized, getStore) {
+  if (!allowedMethod(req, res, isAuthorized, 'POST')) return;
+  if (!/^application\/json(?:\s*;|$)/i.test(String(req.headers?.['content-type'] ?? ''))) {
+    return sendJson(res, 415, failure(415, 'unsupported_media_type', '请求头 Content-Type 必须是 application/json。'));
+  }
+
+  let input;
+  try {
+    input = validateRequest(await readJsonBody(req));
+  } catch (error) {
+    if (error instanceof HttpError) return sendJson(res, error.status, failure(error.status, error.code, error.message));
+    throw error;
+  }
+
+  let store = null;
+  try {
+    store = await getStore();
+  } catch {
+    store = null;
+  }
+
+  const selection = await resolveGenerationSelection(ctx, input, store);
+  if (!selection) {
+    return sendJson(res, 503, failure(503, 'no_model', '当前会话没有可用模型，请先在 DSH 中配置并选择模型。'));
+  }
+
+  const controller = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, REQUEST_TIMEOUT_MS);
+  const onClose = () => {
+    if (!res.writableEnded) controller.abort();
+  };
+  res.on?.('close', onClose);
+
+  try {
+    const outcome = await callModel(ctx, selection, buildUserPrompt(input.rawText, input.answers), controller.signal);
+    if (controller.signal.aborted) {
+      if (timedOut) return sendJson(res, 504, failure(504, 'timeout', '模型响应超时，请稍后重试。'));
+      return;
+    }
+    if (outcome.finishKind === 'error' || outcome.finishKind === 'aborted') {
+      const mapped = friendlyModelFailure(outcome.modelFailure);
+      const status = mapped.code === 'missing_credential' || mapped.code === 'invalid_credential' ? 503 : 502;
+      return sendJson(res, status, { ok: false, error: mapped });
+    }
+
+    const parsed = extractJsonObject(outcome.output);
+    const result = parsed ? normalizeResult(parsed, input.rawText, selection.model) : null;
+    if (!result) {
+      const truncated = outcome.finishKind === 'max-tokens';
+      return sendJson(res, 502, failure(
+        502,
+        truncated ? 'model_truncated' : 'invalid_model_output',
+        truncated ? '模型输出达到长度上限，结果不完整，请重试。' : '模型返回的内容不是预期的结构化格式，请重试。',
+      ));
+    }
+
+    let historyId = null;
+    let saveWarning = null;
+    if (store) {
+      try {
+        const record = buildHistoryRecord({
+          id: randomUUID(),
+          createdAt: Date.now(),
+          rawText: input.rawText,
+          clarifications: input.answers,
+          result,
+          provider: selection.provider,
+          model: selection.model,
+        });
+        await store.addHistory(record);
+        historyId = record.id;
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        console.error(`[requirement-coach] history save failed: ${reason}`);
+        saveWarning = '本次结果已生成，但写入历史记录失败。';
+      }
+    } else {
+      saveWarning = '历史存储暂不可用，本次结果未保存到历史记录。';
+    }
+
+    return sendJson(res, 200, {
+      ok: true,
+      result,
+      meta: { provider: selection.provider, model: selection.model, source: selection.source },
+      historyId,
+      saveWarning,
+    });
+  } catch (error) {
+    if (timedOut) return sendJson(res, 504, failure(504, 'timeout', '模型响应超时，请稍后重试。'));
+    if (controller.signal.aborted) return;
+    const mapped = friendlyModelFailure(error);
+    const status = mapped.code === 'missing_credential' || mapped.code === 'invalid_credential' ? 503 : 502;
+    return sendJson(res, status, { ok: false, error: mapped });
+  } finally {
+    clearTimeout(timer);
+    res.off?.('close', onClose);
+  }
+}
+
+async function handleModels(ctx, req, res, isAuthorized, getStore) {
+  if (!allowedMethod(req, res, isAuthorized, 'GET')) return;
+  let catalog;
+  try {
+    catalog = await loadModelCatalog(ctx);
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    console.error(`[requirement-coach] model catalog failed: ${reason}`);
+    return sendJson(res, 503, failure(503, 'model_catalog_unavailable', '暂时无法读取可用模型列表。'));
+  }
+  const url = new URL(req.url ?? '/', 'http://localhost');
+  const sessionId = (url.searchParams.get('sessionId') ?? '').trim().slice(0, 200);
+  let preferredModel = null;
+  try {
+    const store = await getStore();
+    const stored = store.getPreferredModel();
+    preferredModel = stored && findCatalogModel(catalog, stored) ? stored : null;
+  } catch {
+    preferredModel = null;
+  }
+  const sessionSelection = resolveSelection(ctx, sessionId);
+  return sendJson(res, 200, {
+    ok: true,
+    default: catalog.default,
+    groups: catalog.groups,
+    preferredModel,
+    sessionSelection,
+  });
+}
+
+async function handleHistoryGet(req, res, isAuthorized, getStore) {
+  if (!allowedMethod(req, res, isAuthorized, 'GET')) return;
+  let store;
+  try {
+    store = await getStore();
+  } catch (error) {
+    if (error instanceof HttpError) return sendJson(res, error.status, failure(error.status, error.code, error.message));
+    throw error;
+  }
+  const items = store.listHistory();
+  return sendJson(res, 200, { ok: true, items, total: items.length });
+}
+
+async function handleHistoryDelete(req, res, isAuthorized, getStore) {
+  if (!allowedMethod(req, res, isAuthorized, 'POST')) return;
+  if (!/^application\/json(?:\s*;|$)/i.test(String(req.headers?.['content-type'] ?? ''))) {
+    return sendJson(res, 415, failure(415, 'unsupported_media_type', '请求头 Content-Type 必须是 application/json。'));
+  }
+  const body = await readJsonOrSend(req, res);
+  if (body === null) return;
+  const id = text(body.id).slice(0, 200);
+  if (!id) return sendJson(res, 400, failure(400, 'invalid_id', '缺少要删除的历史记录标识。'));
+  let store;
+  try {
+    store = await getStore();
+  } catch (error) {
+    if (error instanceof HttpError) return sendJson(res, error.status, failure(error.status, error.code, error.message));
+    throw error;
+  }
+  const deleted = await store.deleteHistory(id);
+  return sendJson(res, 200, { ok: true, deleted });
+}
+
+async function handleHistoryClear(req, res, isAuthorized, getStore) {
+  if (!allowedMethod(req, res, isAuthorized, 'POST')) return;
+  if (!/^application\/json(?:\s*;|$)/i.test(String(req.headers?.['content-type'] ?? ''))) {
+    return sendJson(res, 415, failure(415, 'unsupported_media_type', '请求头 Content-Type 必须是 application/json。'));
+  }
+  const body = await readJsonOrSend(req, res);
+  if (body === null) return;
+  let store;
+  try {
+    store = await getStore();
+  } catch (error) {
+    if (error instanceof HttpError) return sendJson(res, error.status, failure(error.status, error.code, error.message));
+    throw error;
+  }
+  const deleted = await store.clearHistory();
+  return sendJson(res, 200, { ok: true, deleted });
+}
+
+async function handlePreferences(req, res, isAuthorized, getStore, ctx) {
+  if (!allowedMethod(req, res, isAuthorized, 'PUT')) return;
+  if (!/^application\/json(?:\s*;|$)/i.test(String(req.headers?.['content-type'] ?? ''))) {
+    return sendJson(res, 415, failure(415, 'unsupported_media_type', '请求头 Content-Type 必须是 application/json。'));
+  }
+  const body = await readJsonOrSend(req, res);
+  if (body === null) return;
+  if (!Object.prototype.hasOwnProperty.call(body, 'preferredModel')) {
+    return sendJson(res, 400, failure(400, 'invalid_preference', '缺少 preferredModel 字段。'));
+  }
+  let preferredModel;
+  try {
+    preferredModel = body.preferredModel === null ? null : parseModelRef(body.preferredModel);
+  } catch (error) {
+    if (error instanceof HttpError) return sendJson(res, error.status, failure(error.status, error.code, error.message));
+    throw error;
+  }
+  if (preferredModel !== null && !await assertModelRoutable(ctx, preferredModel)) {
+    return sendJson(res, 400, failure(400, 'invalid_model', '所选模型当前不可用，请重新选择。'));
+  }
+  let store;
+  try {
+    store = await getStore();
+  } catch (error) {
+    if (error instanceof HttpError) return sendJson(res, error.status, failure(error.status, error.code, error.message));
+    throw error;
+  }
+  const saved = await store.setPreferredModel(preferredModel);
+  return sendJson(res, 200, { ok: true, preferredModel: saved.preferredModel });
+}
+
+function handleHealth(req, res, isAuthorized) {
+  if (!allowedMethod(req, res, isAuthorized, 'GET')) return;
+  return sendJson(res, 200, { ok: true, name: '@local/dsh-requirement-coach', version: VERSION });
+}
+
+export function apply(ctx) {
+  let trustedConnection;
+  if (typeof ctx.inject === 'function') {
+    try {
+      ctx.inject(['connection', 'connection.authentication'], (scoped) => {
+        scoped.effect(() => {
+          trustedConnection = safeGet(scoped, 'connection');
+          return () => {
+            trustedConnection = undefined;
+          };
+        }, 'requirement-coach: connection trust');
+      });
+    } catch {
+      trustedConnection = undefined;
+    }
+  }
+
+  const isAuthorized = (req) => isLoopbackSameOrigin(req)
+    || connectionAdmits(trustedConnection ?? safeGet(ctx, 'connection'), req);
+
+  let storePromise = null;
+  let storeInstance = null;
+  let openedDomain = null;
+  let storeError = null;
+  const storageDomain = safeGet(ctx, 'storageDomain');
+  if (storageDomain && typeof storageDomain.open === 'function') {
+    storePromise = storageDomain.open(DOMAIN_SPEC).then((domain) => {
+      openedDomain = domain;
+      storeInstance = new CoachStore(domain);
+      return storeInstance;
+    }).catch((error) => {
+      storeError = error;
+      const reason = error instanceof Error ? error.message : String(error);
+      console.error(`[requirement-coach] storage open failed: ${reason}`);
+      return null;
+    });
+  } else {
+    storeError = new Error('storageDomain service is unavailable');
+  }
+
+  ctx.effect(() => () => {
+    const domain = openedDomain;
+    openedDomain = null;
+    storeInstance = null;
+    if (domain) {
+      try {
+        const closing = domain.close();
+        if (closing && typeof closing.catch === 'function') closing.catch(() => {});
+      } catch {
+        // The storage facility closes leftovers during teardown.
+      }
+    }
+  }, 'requirement-coach: storage close');
+
+  async function getStore() {
+    if (!storePromise) {
+      throw new HttpError(503, 'storage_unavailable', '历史存储服务不可用，请确认 DSH 存储已启用。');
+    }
+    const store = await storePromise;
+    if (!store) {
+      const detail = storeError instanceof Error ? `：${storeError.message}` : '';
+      throw new HttpError(503, 'storage_unavailable', `历史存储暂时不可用${detail}`);
+    }
+    return store;
+  }
+
+  const wrap = (label, handler) => async (req, res) => {
+    try {
+      await handler(req, res);
+    } catch (error) {
+      if (error instanceof HttpError) {
+        sendJson(res, error.status, failure(error.status, error.code, error.message));
+        return;
+      }
+      const reason = error instanceof Error ? error.message : String(error);
+      console.error(`[requirement-coach] ${label} failed: ${reason}`);
+      sendJson(res, 500, failure(500, 'internal_error', '需求整形服务内部出错，请稍后重试。'));
+    }
+  };
+
+  const routes = [
+    { path: API_PATH, method: 'POST', label: 'refine', handler: (req, res) => handleRefine(ctx, req, res, isAuthorized, getStore) },
+    { path: HEALTH_PATH, method: 'GET', label: 'health', handler: (req, res) => handleHealth(req, res, isAuthorized) },
+    { path: MODELS_PATH, method: 'GET', label: 'models', handler: (req, res) => handleModels(ctx, req, res, isAuthorized, getStore) },
+    { path: HISTORY_PATH, method: 'GET', label: 'history list', handler: (req, res) => handleHistoryGet(req, res, isAuthorized, getStore) },
+    { path: HISTORY_DELETE_PATH, method: 'POST', label: 'history delete', handler: (req, res) => handleHistoryDelete(req, res, isAuthorized, getStore) },
+    { path: HISTORY_CLEAR_PATH, method: 'POST', label: 'history clear', handler: (req, res) => handleHistoryClear(req, res, isAuthorized, getStore) },
+    { path: PREFERENCES_PATH, method: 'PUT', label: 'preferences', handler: (req, res) => handlePreferences(req, res, isAuthorized, getStore, ctx) },
+  ];
+
+  ctx.effect(() => {
+    const webServer = ctx.webServer;
+    const disposers = routes.map((route) => webServer.register({
+      kind: 'exact',
+      path: route.path,
+      handler: wrap(route.label, route.handler),
+    }));
+    return () => {
+      for (const dispose of disposers) {
+        if (typeof dispose === 'function') dispose();
+      }
+    };
+  }, 'requirement-coach: http routes');
+}

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Requirement coach",
+    "description": "Turns rough, conversational requirements into a structured prompt a model can follow, together with a restatement, clarifying questions, and an actionable plan. Usage: click \"Shape request\" at the left of the conversation composer, type or carry over your current draft, pick \"Generation model\" (follow the current session or choose a specific model), then click \"Generate prompt and plan\". Answer any questions under \"Questions for you\" and click \"Regenerate with answers\" to refine. Results can be copied or inserted into the composer; the prompt is never sent automatically. Each successful generation is saved automatically under the \"History\" tab and in the \"Shape request\" sidebar entry, where entries can be searched, viewed, copied, deleted individually, or cleared. History and the preferred model are stored in local DSH storage, keeping up to 100 entries. Note: each generation sends your rough request, any answers you entered, and the session identifier to the selected or followed model provider and uses that provider's quota. Authentication failures and timeouts are reported in the dialog. Disabling the plugin removes its entries; saved history stays in local storage."
+  }
+}

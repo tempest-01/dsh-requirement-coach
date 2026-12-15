@@ -1,0 +1,3 @@
+- insert:
+    - id: requirement-coach
+      name: '@local/dsh-requirement-coach'
