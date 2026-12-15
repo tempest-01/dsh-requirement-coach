@@ -31,7 +31,7 @@ const PENDING_PATH = `${BASE_PATH}/pending`;
 const MAX_BODY_BYTES = 32 * 1024;
 const REQUEST_TIMEOUT_MS = 90_000;
 const MAX_MODEL_TOKENS = 6000;
-const VERSION = '0.4.1';
+const VERSION = '0.4.2';
 
 export const name = 'requirement-coach';
 export const inject = ['webServer', 'llm', 'agents'];

@@ -2,7 +2,25 @@
 
 一个 DeepSeek Harness 插件：把口语化、零散的原始需求整理成结构清晰、可直接发给大模型的提示词，同时给出初步执行方案和验收标准。
 
-当前版本：**v0.4.1**。版本变化见 [CHANGELOG.md](./CHANGELOG.md)。
+当前版本：**v0.4.2**。版本变化见 [CHANGELOG.md](./CHANGELOG.md)。
+
+## 界面预览
+
+![配置提问强度与题量预算](./assets/screenshots/01-config.png)
+
+![建议选项、自定义回答与两种结束动作](./assets/screenshots/02-questions.png)
+
+![生成完成后的需求理解与结果概览](./assets/screenshots/03-result.png)
+
+## 安装
+
+本仓库在 `package.json` 中声明了 `dsh.bundle`，可从 GitHub 源码安装到 DSH 的独立 profile：
+
+```sh
+dsh plugin --profile <profile> add github:tempest-01/dsh-requirement-coach
+```
+
+DSH Desktop 请在应用内插件页添加插件，不要把桌面使用的 profile 当成 `web` profile 直接注入。安装完成后在插件页启用，并按 DSH 提示刷新页面；停用插件会隐藏入口，但不会删除本机已保存的配置与历史。
 
 ## 在哪里用
 
@@ -80,3 +98,9 @@
 - `client.js`：输入框按钮、弹窗、模型选择、问题选项/跳过/两种结束动作、继续上次澄清横幅、配置面板、历史详情中的澄清过程与侧边栏图标。
 - `locale/zh.json`、`locale/en.json`：插件列表与详情页元数据。
 - `test/`：Node 内置测试运行器单元测试与客户端源码回归测试。
+
+## 许可证
+
+[MIT License](./LICENSE) © 2026 tempest-01
+
+项目地址：[github.com/tempest-01/dsh-requirement-coach](https://github.com/tempest-01/dsh-requirement-coach)

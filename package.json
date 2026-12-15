@@ -1,7 +1,23 @@
 {
   "name": "@local/dsh-requirement-coach",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "private": true,
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tempest-01/dsh-requirement-coach.git"
+  },
+  "homepage": "https://github.com/tempest-01/dsh-requirement-coach#readme",
+  "bugs": {
+    "url": "https://github.com/tempest-01/dsh-requirement-coach/issues"
+  },
+  "keywords": [
+    "dsh-plugin",
+    "deepseek-harness",
+    "prompt-engineering",
+    "requirements",
+    "prompt-builder"
+  ],
   "description": "Turn rough requirements into structured prompts and plans with configurable question intensity and budgets, finish-or-discard controls, a clarity gate, and one history record per shaping flow keeping only the final prompt plus the clarification trail inside DSH.",
   "type": "module",
   "exports": {
@@ -19,7 +35,8 @@
     "locale/*.json",
     "icon.svg",
     "README.md",
-    "CHANGELOG.md"
+    "CHANGELOG.md",
+    "LICENSE"
   ],
   "engines": {
     "dsh": "^0.3.0-rc.2"
