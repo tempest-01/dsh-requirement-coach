@@ -4,7 +4,7 @@ import { EventEmitter } from 'node:events';
 import { Readable } from 'node:stream';
 import { apply } from '../index.js';
 import { API_PATH } from '../logic.js';
-import { CoachStore, DOMAIN_SPEC, HISTORY_TABLE } from '../store.js';
+import { CoachStore, DOMAIN_SPEC, HISTORY_TABLE, PENDING_TABLE } from '../store.js';
 
 const HOST = '127.0.0.1:1977';
 const ORIGIN = 'http://127.0.0.1:1977';
@@ -17,6 +17,14 @@ const CATALOG = {
     { id: 'p2', name: 'Provider Two', models: [{ id: 'm3', name: 'Model Three' }] },
   ],
   failures: [],
+};
+const DEFAULT_CFG = {
+  askOnFirstPass: true,
+  questionMode: 'smart',
+  maxQuestions: 3,
+  maxQuestionsPerRound: 3,
+  maxRounds: 2,
+  requireClarity: false,
 };
 
 class MockRequest extends Readable {
@@ -92,9 +100,11 @@ class FakeTable {
 
 function makeDomain() {
   const table = new FakeTable();
+  const pending = new FakeTable();
   let globalValue = { ...DOMAIN_SPEC.global.initial };
   return {
     table(name) {
+      if (name === PENDING_TABLE) return pending;
       if (name !== HISTORY_TABLE) throw new Error('unexpected table');
       return table;
     },
@@ -108,7 +118,7 @@ function makeDomain() {
 function mount(options = {}) {
   const routes = new Map();
   const calls = { llm: [], resolve: [] };
-  const domain = options.noStorage ? null : makeDomain();
+  const domain = options.noStorage ? null : (options.domain || makeDomain());
   const selection = 'sessionSelection' in options
     ? options.sessionSelection
     : { provider: 'p1', model: 'm1' };
@@ -338,18 +348,18 @@ test('config endpoint reads/writes global defaults and per-session overrides and
   const mounted = mount();
   let response = await invoke(mounted, '/config?sessionId=s1');
   assert.equal(response.status, 200);
-  assert.deepEqual(response.body.global, { askOnFirstPass: true, maxQuestions: 3, requireClarity: false });
+  assert.deepEqual(response.body.global, DEFAULT_CFG);
   assert.equal(response.body.session, null);
   assert.deepEqual(response.body.effective, response.body.global);
 
-  const globalValues = { askOnFirstPass: false, maxQuestions: 5, requireClarity: true };
+  const globalValues = { ...DEFAULT_CFG, askOnFirstPass: false, maxQuestions: 5, maxQuestionsPerRound: 2, maxRounds: 4, requireClarity: true };
   response = await invoke(mounted, '/config', { scope: 'global', sessionId: 's1', values: globalValues }, { method: 'PUT' });
   assert.equal(response.status, 200);
   assert.deepEqual(response.body.global, globalValues);
   assert.equal(response.body.session, null);
   assert.deepEqual(response.body.effective, globalValues);
 
-  const sessionValues = { askOnFirstPass: true, maxQuestions: 1, requireClarity: false };
+  const sessionValues = { ...DEFAULT_CFG, askOnFirstPass: true, questionMode: 'max', maxQuestions: 1, requireClarity: false };
   response = await invoke(mounted, '/config', { scope: 'session', sessionId: 's1', values: sessionValues }, { method: 'PUT' });
   assert.equal(response.status, 200);
   assert.deepEqual(response.body.global, globalValues);
@@ -365,7 +375,10 @@ test('config endpoint reads/writes global defaults and per-session overrides and
   assert.equal(inherited.body.session, null);
   assert.deepEqual(inherited.body.effective, globalValues);
 
-  for (const values of [{ maxQuestions: 10 }, { maxQuestions: -1 }, { maxQuestions: 1.5 }, { askOnFirstPass: 'yes' }, { requireClarity: 1 }]) {
+  for (const values of [
+    { maxQuestions: 10 }, { maxQuestions: -1 }, { maxQuestions: 1.5 }, { askOnFirstPass: 'yes' }, { requireClarity: 1 },
+    { questionMode: 'always' }, { maxQuestionsPerRound: 0 }, { maxQuestionsPerRound: 10 }, { maxRounds: -1 }, { maxRounds: 10 },
+  ]) {
     const invalid = await invoke(mounted, '/config', { scope: 'global', values }, { method: 'PUT' });
     assert.equal(invalid.status, 400);
     assert.equal(invalid.body.error.code, 'invalid_config');
@@ -424,7 +437,16 @@ test('clarity gate returns options-only questions, withholds history, then gener
   assert.equal(first.body.result.maxQuestions, 2);
   assert.equal(first.body.result.remainingQuestions, 0);
   assert.equal(first.body.historyId, null);
+  assert.equal(first.body.pendingSaved, true);
   assert.equal((await invoke(mounted, '/history')).body.total, 0);
+  const pending = await invoke(mounted, '/pending?sessionId=s1');
+  assert.equal(pending.status, 200);
+  assert.ok(pending.body.pending);
+  assert.equal(pending.body.pending.rawText, '每周自动发周报');
+  assert.equal(pending.body.pending.result.ready, false);
+  assert.equal(pending.body.pending.result.questions.length, 2);
+  assert.equal(pending.body.pending.askedCount, 2);
+  assert.equal(pending.body.pending.roundsUsed, 1);
   const firstPrompt = promptOf(mounted.calls.llm[0]);
   assert.match(firstPrompt, /本轮最多可提出 2 个问题/);
   assert.match(firstPrompt, /理解确认前不生成提示词/);
@@ -446,6 +468,7 @@ test('clarity gate returns options-only questions, withholds history, then gener
   assert.equal(second.body.result.remainingQuestions, 0);
   assert.equal(typeof second.body.historyId, 'string');
   assert.equal((await invoke(mounted, '/history')).body.total, 1);
+  assert.equal((await invoke(mounted, '/pending?sessionId=s1')).body.pending, null);
   const secondPrompt = promptOf(mounted.calls.llm[1]);
   assert.match(secondPrompt, /本轮允许提问 0 个，questions 必须为空数组/);
   assert.match(secondPrompt, /答：人工确认/);
@@ -496,9 +519,10 @@ test('first-pass question switch is enforced per session; global defaults apply 
   assert.match(promptOf(mounted.calls.llm[2]), /本轮允许提问 0 个/);
 });
 
-test('ignore-all, skipped questions and maxQuestions=0 override model output and prompt rules', async () => {
+test('discard-all vs finish-now, skipped questions and maxQuestions=0 obey distinct semantics', async () => {
   const replies = [
     { title: '忽略后', prompt: '忽略问题后的最终提示词', questions: [{ question: '不应保留' }], plan: [], acceptance: [] },
+    { title: '按回答生成', prompt: '按当前回答生成的最终提示词', questions: [{ question: '不应保留' }], plan: [], acceptance: [] },
     { title: '零预算', prompt: '零预算直接提示词', questions: [{ question: '不应保留' }], plan: [], acceptance: [] },
     { title: '跳过单题', prompt: '跳过后的提示词', questions: [], plan: [], acceptance: [] },
   ];
@@ -508,21 +532,49 @@ test('ignore-all, skipped questions and maxQuestions=0 override model output and
     values: { askOnFirstPass: true, maxQuestions: 3, requireClarity: true },
   }, { method: 'PUT' });
 
-  const ignored = await invoke(mounted, '/refine', {
+  const discarded = await invoke(mounted, '/refine', {
     rawText: '忽略测试',
     askedSoFar: 1,
-    ignoreQuestions: true,
+    roundsUsed: 1,
+    discardAll: true,
+    answers: [{ question: '旧问题', answer: '不应进入提示词的已填回答' }],
     skippedQuestions: ['旧问题'],
   }, { method: 'POST' });
-  assert.equal(ignored.status, 200);
-  assert.equal(ignored.body.result.ready, true);
-  assert.equal(ignored.body.result.prompt, '忽略问题后的最终提示词');
-  assert.deepEqual(ignored.body.result.questions, []);
-  assert.equal(ignored.body.result.askedCount, 1);
-  const ignoredPrompt = promptOf(mounted.calls.llm[0]);
-  assert.match(ignoredPrompt, /一键忽略当前全部问题/);
-  assert.doesNotMatch(ignoredPrompt, /用户已明确跳过/);
-  assert.equal(ignored.body.historyId !== null, true);
+  assert.equal(discarded.status, 200);
+  assert.equal(discarded.body.result.ready, true);
+  assert.equal(discarded.body.result.prompt, '忽略问题后的最终提示词');
+  assert.deepEqual(discarded.body.result.questions, []);
+  assert.equal(discarded.body.result.askedCount, 1);
+  assert.equal(discarded.body.result.roundsUsed, 1);
+  assert.equal(discarded.body.historyId !== null, true);
+  const discardedPrompt = promptOf(mounted.calls.llm[0]);
+  assert.match(discardedPrompt, /忽略全部问答，按假设生成/);
+  assert.doesNotMatch(discardedPrompt, /不应进入提示词的已填回答/);
+  assert.doesNotMatch(discardedPrompt, /用户已明确跳过/);
+  const discardedRecord = (await invoke(mounted, '/history')).body.items[0];
+  assert.deepEqual(discardedRecord.clarifications, []);
+
+  const finished = await invoke(mounted, '/refine', {
+    rawText: '按当前回答结束',
+    askedSoFar: 1,
+    roundsUsed: 1,
+    finishNow: true,
+    answers: [{ question: '是否自动发送？', answer: '人工确认后发送' }],
+    skippedQuestions: ['旧问题'],
+  }, { method: 'POST' });
+  assert.equal(finished.status, 200);
+  assert.equal(finished.body.result.ready, true);
+  assert.equal(finished.body.result.prompt, '按当前回答生成的最终提示词');
+  assert.deepEqual(finished.body.result.questions, []);
+  assert.equal(finished.body.result.askedCount, 1);
+  assert.equal(finished.body.result.roundsUsed, 1);
+  const finishPrompt = promptOf(mounted.calls.llm[1]);
+  assert.match(finishPrompt, /按当前回答直接生成（不再追问）/);
+  assert.match(finishPrompt, /人工确认后发送/);
+  assert.match(finishPrompt, /用户已明确跳过以下当前问题/);
+  const finishedRecord = (await invoke(mounted, '/history')).body.items.find((item) => item.title === '按回答生成');
+  assert.ok(finishedRecord);
+  assert.equal(finishedRecord.clarifications.length, 1);
 
   await invoke(mounted, '/config', {
     scope: 'global',
@@ -534,7 +586,7 @@ test('ignore-all, skipped questions and maxQuestions=0 override model output and
   assert.deepEqual(zero.body.result.questions, []);
   assert.equal(zero.body.result.askedCount, 0);
   assert.equal(zero.body.result.maxQuestions, 0);
-  assert.match(promptOf(mounted.calls.llm[1]), /本轮允许提问 0 个/);
+  assert.match(promptOf(mounted.calls.llm[2]), /本轮允许提问 0 个/);
 
   await invoke(mounted, '/config', {
     scope: 'global',
@@ -547,8 +599,312 @@ test('ignore-all, skipped questions and maxQuestions=0 override model output and
   }, { method: 'POST' });
   assert.equal(skipped.status, 200);
   assert.equal(skipped.body.result.ready, true);
-  const skippedPrompt = promptOf(mounted.calls.llm[2]);
+  const skippedPrompt = promptOf(mounted.calls.llm[3]);
   assert.match(skippedPrompt, /用户已明确跳过以下当前问题/);
   assert.match(skippedPrompt, /是否需要审批/);
   assert.match(skippedPrompt, /本轮最多可提出 2 个问题/);
+});
+
+test('per-round limit and max rounds cap questions and force final generation when exhausted', async () => {
+  const replies = [
+    { questions: [{ question: 'Q1' }, { question: 'Q2' }, { question: 'Q3' }] },
+    { questions: [{ question: 'Q4' }, { question: 'Q5' }] },
+    { prompt: '轮次耗尽后的最终提示词', questions: [{ question: '不应再出现' }], plan: [{ title: '步骤', detail: '细节' }], acceptance: ['可验收'] },
+  ];
+  const mounted = mount({ stream: repliesStream(replies) });
+  await invoke(mounted, '/config', {
+    scope: 'global',
+    values: { questionMode: 'smart', askOnFirstPass: true, maxQuestions: 5, maxQuestionsPerRound: 2, maxRounds: 2, requireClarity: true },
+  }, { method: 'PUT' });
+
+  const first = await invoke(mounted, '/refine', { rawText: '复杂需求' }, { method: 'POST' });
+  assert.equal(first.status, 200);
+  assert.equal(first.body.result.ready, false);
+  assert.equal(first.body.result.questions.length, 2);
+  assert.equal(first.body.result.askedCount, 2);
+  assert.equal(first.body.result.roundsUsed, 1);
+  assert.equal(first.body.result.remainingQuestions, 3);
+  assert.equal(first.body.result.remainingRounds, 1);
+  assert.match(promptOf(mounted.calls.llm[0]), /本轮最多可提出 2 个问题/);
+
+  const second = await invoke(mounted, '/refine', {
+    rawText: '复杂需求', askedSoFar: 2, roundsUsed: 1,
+    answers: [{ question: 'Q1', answer: 'A1' }],
+  }, { method: 'POST' });
+  assert.equal(second.body.result.ready, false);
+  assert.equal(second.body.result.questions.length, 2);
+  assert.equal(second.body.result.askedCount, 4);
+  assert.equal(second.body.result.roundsUsed, 2);
+  assert.equal(second.body.result.remainingRounds, 0);
+
+  const third = await invoke(mounted, '/refine', {
+    rawText: '复杂需求', askedSoFar: 4, roundsUsed: 2,
+    answers: [{ question: 'Q4', answer: 'A4' }],
+  }, { method: 'POST' });
+  assert.equal(third.status, 200);
+  assert.equal(third.body.result.ready, true);
+  assert.equal(third.body.result.prompt, '轮次耗尽后的最终提示词');
+  assert.deepEqual(third.body.result.questions, []);
+  assert.equal(third.body.result.askedCount, 4);
+  assert.equal(third.body.result.roundsUsed, 2);
+  assert.equal(third.body.result.remainingQuestions, 1);
+  assert.match(promptOf(mounted.calls.llm[2]), /本轮允许提问 0 个/);
+  assert.equal((await invoke(mounted, '/history')).body.total, 1);
+});
+
+test('questionMode off suppresses questions even when other budgets allow them', async () => {
+  const mounted = mount({
+    stream: repliesStream([{ prompt: '关闭提问后的直接提示词', questions: [{ question: '不应出现', options: ['A'] }] }]),
+  });
+  const configured = await invoke(mounted, '/config', {
+    scope: 'global',
+    values: { askOnFirstPass: true, questionMode: 'off', maxQuestions: 5, maxQuestionsPerRound: 3, maxRounds: 3, requireClarity: true },
+  }, { method: 'PUT' });
+  assert.equal(configured.body.global.questionMode, 'off');
+  const response = await invoke(mounted, '/refine', { rawText: '关闭提问测试' }, { method: 'POST' });
+  assert.equal(response.status, 200);
+  assert.equal(response.body.result.ready, true);
+  assert.equal(response.body.result.prompt, '关闭提问后的直接提示词');
+  assert.deepEqual(response.body.result.questions, []);
+  assert.equal(response.body.result.askedCount, 0);
+  assert.equal(response.body.result.roundsUsed, 0);
+  assert.match(promptOf(mounted.calls.llm[0]), /本轮允许提问 0 个/);
+});
+
+test('force-full question mode repairs a short response and returns warning when still short', async () => {
+  const repairedReplies = [
+    { questions: [{ question: '只给出了第一题', why: '测试', options: ['A', 'B'] }] },
+    { questions: [
+      { question: '第一题', why: '原因一', options: ['A', 'B'] },
+      { question: '补足的第二题', why: '原因二', options: ['C', 'D'] },
+    ] },
+  ];
+  const repaired = mount({ stream: repliesStream(repairedReplies) });
+  await invoke(repaired, '/config', {
+    scope: 'global',
+    values: { askOnFirstPass: true, questionMode: 'max', maxQuestions: 5, maxQuestionsPerRound: 2, maxRounds: 3, requireClarity: true },
+  }, { method: 'PUT' });
+  const first = await invoke(repaired, '/refine', { rawText: '强制用满修复测试' }, { method: 'POST' });
+  assert.equal(first.status, 200);
+  assert.equal(repaired.calls.llm.length, 2);
+  assert.equal(first.body.questionWarning, null);
+  assert.equal(first.body.result.ready, false);
+  assert.equal(first.body.result.questions.length, 2);
+  assert.equal(first.body.result.askedCount, 2);
+  assert.equal(first.body.result.roundsUsed, 1);
+  assert.equal(first.body.result.questionMode, 'max');
+  assert.match(promptOf(repaired.calls.llm[0]), /强制用满.*恰好提出 2 个问题/);
+  assert.match(promptOf(repaired.calls.llm[1]), /上一轮输出需要修正/);
+  assert.match(promptOf(repaired.calls.llm[1]), /还差 1 个/);
+
+  const shortReplies = [
+    { questions: [{ question: '仍然只有一题', why: '测试', options: ['A'] }] },
+    { questions: [{ question: '补问后还是只有一题', why: '测试', options: ['B'] }] },
+  ];
+  const short = mount({ stream: repliesStream(shortReplies) });
+  await invoke(short, '/config', {
+    scope: 'global',
+    values: { askOnFirstPass: true, questionMode: 'max', maxQuestions: 5, maxQuestionsPerRound: 3, maxRounds: 2, requireClarity: true },
+  }, { method: 'PUT' });
+  const second = await invoke(short, '/refine', { rawText: '补问仍不足测试' }, { method: 'POST' });
+  assert.equal(second.status, 200);
+  assert.equal(short.calls.llm.length, 2);
+  assert.equal(second.body.result.questions.length, 1);
+  assert.match(second.body.questionWarning, /要求本轮提出 3 个问题，但模型只返回了 1 个/);
+  assert.match(second.body.result.questionWarning, /已按实际数量继续/);
+  assert.equal(second.body.result.askedCount, 1);
+  assert.equal(second.body.result.roundsUsed, 1);
+});
+
+test('pending clarification endpoint supports reading, clearing, auth and method checks', async () => {
+  const replies = [
+    { questions: [{ question: '唯一问题', why: '原因', options: ['A', 'B'] }] },
+    { prompt: '补全后的最终提示词', questions: [], plan: [], acceptance: [] },
+  ];
+  const mounted = mount({ stream: repliesStream(replies) });
+  await invoke(mounted, '/config', {
+    scope: 'global',
+    values: { askOnFirstPass: true, questionMode: 'smart', maxQuestions: 3, maxQuestionsPerRound: 3, maxRounds: 2, requireClarity: true },
+  }, { method: 'PUT' });
+  const first = await invoke(mounted, '/refine', { rawText: '需要继续澄清', sessionId: 's1' }, { method: 'POST' });
+  assert.equal(first.body.result.ready, false);
+  const loaded = await invoke(mounted, '/pending?sessionId=s1');
+  assert.equal(loaded.body.pending.result.questions[0].question, '唯一问题');
+
+  const forbidden = await invoke(mounted, '/pending?sessionId=s1', undefined, { headers: { origin: 'https://evil.example' } });
+  assert.equal(forbidden.status, 403);
+  const wrongMethod = await invoke(mounted, '/pending?sessionId=s1', undefined, { method: 'PUT' });
+  assert.equal(wrongMethod.status, 405);
+  const cleared = await invoke(mounted, '/pending', { sessionId: 's1' }, { method: 'POST' });
+  assert.equal(cleared.status, 200);
+  assert.equal(cleared.body.cleared, true);
+  assert.equal((await invoke(mounted, '/pending?sessionId=s1')).body.pending, null);
+
+  const final = await invoke(mounted, '/refine', {
+    rawText: '需要继续澄清', sessionId: 's2',
+    answers: [{ question: '唯一问题', answer: '选 A' }],
+  }, { method: 'POST' });
+  assert.equal(final.body.result.ready, true);
+  assert.equal(final.body.result.prompt, '补全后的最终提示词');
+});
+
+test('same draft across gate-off rounds updates one history record with only the final prompt and a question trail', async () => {
+  const replies = [
+    {
+      title: '初稿',
+      prompt: '第一轮候选提示词-不应保留',
+      questions: [
+        { question: 'Q1', why: 'W1', options: ['A', 'B'] },
+        { question: 'Q2', why: 'W2', options: ['C', 'D'] },
+      ],
+      plan: [{ title: '旧方案', detail: '旧步骤' }],
+      acceptance: ['旧验收'],
+    },
+    {
+      title: '终稿',
+      prompt: '最终采用提示词',
+      questions: [],
+      plan: [{ title: '新方案', detail: '新步骤' }],
+      acceptance: ['新验收'],
+    },
+    { title: '另一需求', prompt: '新需求提示词', questions: [] },
+  ];
+  const mounted = mount({ stream: repliesStream(replies) });
+  const first = await invoke(mounted, '/refine', { rawText: '同一需求两轮', sessionId: 's1' }, { method: 'POST' });
+  assert.equal(first.status, 200);
+  assert.equal(first.body.result.ready, true);
+  assert.equal(first.body.result.prompt, '第一轮候选提示词-不应保留');
+  assert.equal(typeof first.body.draftId, 'string');
+  assert.equal(first.body.historyId, first.body.draftId);
+  assert.equal(first.body.pendingSaved, true);
+  const draftId = first.body.draftId;
+  const firstHistory = await invoke(mounted, '/history?sessionId=s1');
+  assert.equal(firstHistory.body.total, 1);
+  const firstRecord = firstHistory.body.items[0];
+  assert.equal(firstRecord.id, draftId);
+  assert.equal(firstRecord.version, 2);
+  assert.equal(firstRecord.rounds.length, 1);
+  assert.equal(firstRecord.rounds[0].resolution, 'open');
+  assert.equal(firstRecord.rounds[0].questions.length, 2);
+  const pending = await invoke(mounted, '/pending?sessionId=s1');
+  assert.equal(pending.body.pending.draftId, draftId);
+  assert.equal(pending.body.pending.result.ready, true);
+
+  const second = await invoke(mounted, '/refine', {
+    rawText: '同一需求两轮',
+    sessionId: 's1',
+    draftId,
+    askedSoFar: first.body.result.askedCount,
+    roundsUsed: first.body.result.roundsUsed,
+    finishNow: true,
+    answers: [{ question: 'Q1', answer: '选自定义回复' }],
+    skippedQuestions: ['Q2'],
+  }, { method: 'POST' });
+  assert.equal(second.status, 200);
+  assert.equal(second.body.result.ready, true);
+  assert.equal(second.body.result.prompt, '最终采用提示词');
+  assert.equal(second.body.draftId, draftId);
+  assert.equal(second.body.historyId, draftId);
+  assert.equal(mounted.calls.llm.length, 2);
+  const history = await invoke(mounted, '/history?sessionId=s1');
+  assert.equal(history.body.total, 1);
+  const record = history.body.items[0];
+  assert.equal(record.id, draftId);
+  assert.equal(record.createdAt, firstRecord.createdAt);
+  assert.ok(record.updatedAt >= firstRecord.createdAt);
+  assert.equal(record.result.prompt, '最终采用提示词');
+  assert.equal(record.rounds.length, 1);
+  assert.equal(record.rounds[0].resolution, 'finishNow');
+  assert.deepEqual(record.rounds[0].answers, [{ question: 'Q1', answer: '选自定义回复' }]);
+  assert.deepEqual(record.rounds[0].skippedQuestions, ['Q2']);
+  assert.equal(record.rounds[0].questions[0].question, 'Q1');
+  assert.deepEqual(record.rounds[0].questions[0].options, ['A', 'B']);
+  const storedText = JSON.stringify(record);
+  assert.equal(storedText.includes('第一轮候选提示词-不应保留'), false);
+  assert.equal(storedText.includes('旧方案'), false);
+  assert.equal(storedText.includes('旧验收'), false);
+  assert.equal((await invoke(mounted, '/pending?sessionId=s1')).body.pending, null);
+
+  const fresh = await invoke(mounted, '/refine', { rawText: '另一个新需求', sessionId: 's1' }, { method: 'POST' });
+  assert.equal(fresh.body.result.prompt, '新需求提示词');
+  assert.notEqual(fresh.body.draftId, draftId);
+  assert.equal((await invoke(mounted, '/history?sessionId=s1')).body.total, 2);
+});
+
+test('multi-round answers accumulate into one history trail and overwrite earlier prompts', async () => {
+  const replies = [
+    { title: '一稿', prompt: '候选一稿不应落盘', questions: [{ question: 'Q1', why: '原因1', options: ['A1'] }] },
+    { title: '二稿', prompt: '候选二稿不应落盘', questions: [{ question: 'Q2', why: '原因2', options: ['A2'] }] },
+    { title: '终稿', prompt: '第三轮最终提示词', questions: [], plan: [{ title: '终方案', detail: '步骤' }], acceptance: ['终验收'] },
+  ];
+  const mounted = mount({ stream: repliesStream(replies) });
+  const first = await invoke(mounted, '/refine', { rawText: '多轮澄清需求', sessionId: 's1' }, { method: 'POST' });
+  const draftId = first.body.draftId;
+  assert.equal(draftId, first.body.historyId);
+  const second = await invoke(mounted, '/refine', {
+    rawText: '多轮澄清需求', sessionId: 's1', draftId,
+    askedSoFar: first.body.result.askedCount, roundsUsed: first.body.result.roundsUsed,
+    answers: [{ question: 'Q1', answer: '回答1' }],
+  }, { method: 'POST' });
+  assert.equal(second.body.result.ready, true);
+  assert.equal(second.body.result.prompt, '候选二稿不应落盘');
+  let history = await invoke(mounted, '/history?sessionId=s1');
+  assert.equal(history.body.total, 1);
+  assert.equal(history.body.items[0].rounds.length, 2);
+  assert.equal(history.body.items[0].rounds[0].resolution, 'answered');
+  assert.deepEqual(history.body.items[0].rounds[0].answers, [{ question: 'Q1', answer: '回答1' }]);
+  assert.equal(history.body.items[0].rounds[1].resolution, 'open');
+  assert.equal(history.body.items[0].rounds[1].questions[0].question, 'Q2');
+  const pending = await invoke(mounted, '/pending?sessionId=s1');
+  assert.equal(pending.body.pending.result.prompt, '候选二稿不应落盘');
+  assert.equal(pending.body.pending.rounds.length, 2);
+
+  const third = await invoke(mounted, '/refine', {
+    rawText: '多轮澄清需求', sessionId: 's1', draftId,
+    askedSoFar: second.body.result.askedCount, roundsUsed: second.body.result.roundsUsed,
+    answers: [{ question: 'Q2', answer: '回答2' }],
+  }, { method: 'POST' });
+  assert.equal(third.body.result.ready, true);
+  assert.equal(third.body.result.prompt, '第三轮最终提示词');
+  assert.equal(third.body.result.draftId, draftId);
+  history = await invoke(mounted, '/history?sessionId=s1');
+  assert.equal(history.body.total, 1);
+  const record = history.body.items[0];
+  assert.equal(record.result.prompt, '第三轮最终提示词');
+  assert.equal(record.rounds.length, 2);
+  assert.equal(record.rounds[1].resolution, 'answered');
+  assert.deepEqual(record.rounds[1].answers, [{ question: 'Q2', answer: '回答2' }]);
+  const storedText = JSON.stringify(record);
+  assert.equal(storedText.includes('候选一稿不应落盘'), false);
+  assert.equal(storedText.includes('候选二稿不应落盘'), false);
+  assert.equal((await invoke(mounted, '/pending?sessionId=s1')).body.pending, null);
+});
+
+test('opening storage migrates legacy duplicate history into a single record with latest prompt', async () => {
+  const domain = makeDomain();
+  const legacyFirst = {
+    version: 1, id: 'legacy-a', createdAt: 1000, title: '旧重复标题', rawText: '重复需求', clarifications: [],
+    provider: 'p1', model: 'm1',
+    result: { title: '旧标题', prompt: '旧的第一轮提示词', questions: [{ question: '旧问题', why: '原因', options: ['A', 'B'] }] },
+  };
+  const legacySecond = {
+    version: 1, id: 'legacy-b', createdAt: 1000 + 60 * 1000, title: '旧重复标题', rawText: '重复需求',
+    clarifications: [{ question: '旧问题', answer: 'A' }], provider: 'p1', model: 'm1',
+    result: { title: '旧重复标题', prompt: '第二条最终提示词', questions: [], plan: [], acceptance: [] },
+  };
+  const table = domain.table(HISTORY_TABLE);
+  await table.put(legacyFirst.id, legacyFirst);
+  await table.put(legacySecond.id, legacySecond);
+  const mounted = mount({ domain, stream: repliesStream([]) });
+  const history = await invoke(mounted, '/history');
+  assert.equal(history.body.total, 1);
+  const record = history.body.items[0];
+  assert.equal(record.id, 'legacy-b');
+  assert.equal(record.version, 2);
+  assert.equal(record.result.prompt, '第二条最终提示词');
+  assert.equal(record.rounds.length, 1);
+  assert.equal(record.rounds[0].questions[0].question, '旧问题');
+  assert.equal(record.rounds[0].answers[0].answer, 'A');
+  assert.equal(JSON.stringify(record).includes('旧的第一轮提示词'), false);
+  assert.equal(table.size, 1);
 });

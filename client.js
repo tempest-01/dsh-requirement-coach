@@ -82,6 +82,18 @@ window.__ModuleLoader__.load({
       'history.clearConfirm': '确认清空',
       'history.cleared': '历史记录已清空。',
       'history.original': '原始需求',
+      'history.rounds': '澄清过程（{count} 轮）',
+      'history.round': '第 {round} 轮',
+      'history.roundAnswered': '回答',
+      'history.roundSkipped': '已跳过',
+      'history.roundUnanswered': '未回答',
+      'history.roundWhy': '提问原因',
+      'history.roundResolution.open': '待回答',
+      'history.roundResolution.answered': '已按回答继续',
+      'history.roundResolution.finishNow': '按当前回答直接生成',
+      'history.roundResolution.discardAll': '忽略全部问答',
+      'history.roundResolution.regenerated': '重新生成',
+      'history.roundResolution.resolved': '已解决',
       'history.open': '查看提示词与方案',
       'history.loadError': '无法读取历史记录：{message}',
       'history.actionFailed': '操作失败：{message}',
@@ -107,8 +119,13 @@ window.__ModuleLoader__.load({
       'result.optionsHint': '点选一个选项，或直接在下方输入自己的回答。',
       'result.skipQuestion': '跳过此题',
       'result.skippedQuestion': '已跳过（点击恢复）',
-      'result.ignoreAll': '一键忽略全部问题，直接生成',
-      'result.questionProgress': '已提问 {asked} / {max} 个问题',
+      'result.finishNow': '按当前回答直接生成（不再追问）',
+      'result.discardAll': '忽略全部问答，按假设生成',
+      'pending.title': '有上次未完成的澄清',
+      'pending.desc': '「{text}」还有 {count} 个问题待回答，可继续上次澄清。',
+      'pending.resume': '继续上次澄清',
+      'pending.discard': '丢弃',
+      'result.questionProgress': '已提问 {asked} / {max} 个 · 已用 {rounds} / {maxRounds} 轮 · 本轮最多 {perRound} 个',
       'result.budgetRemaining': '还可追问 {remaining} 个',
       'result.clarifyStage': '澄清阶段',
       'action.continueClarify': '带入回答，继续梳理',
@@ -130,13 +147,23 @@ window.__ModuleLoader__.load({
       'config.saveError': '保存配置失败：{message}',
       'config.askFirst.label': '首次整形允许提问',
       'config.askFirst.desc': '关闭后，首次生成不会向用户提问，直接输出提示词和方案；未确认信息只列为假设。',
+      'config.questionMode.label': '提问强度',
+      'config.questionMode.desc': '智能：按复杂度自行决定题数；强制用满：每轮必须把可用额度问满；关闭：不再提问。',
+      'config.questionMode.smart': '智能控题（默认）',
+      'config.questionMode.max': '强制用满提问额度',
+      'config.questionMode.off': '关闭提问',
       'config.maxQuestions.label': '最多提问问题数（累计）',
       'config.maxQuestions.desc': '模型按需求复杂度在 0 到上限之间自动决定；简单需求可以一题不问。设为 0 表示完全不提问。',
       'config.maxQuestions.unit': '{count} 个',
+      'config.maxPerRound.label': '每轮最多提问数',
+      'config.maxPerRound.desc': '限制单轮问题数量，避免一次抛出太多问题。',
+      'config.maxRounds.label': '最多提问轮次',
+      'config.maxRounds.desc': '模型最多在几轮生成中提问；达到后不再追问，只生成最终内容。',
+      'config.maxRounds.unit': '{count} 轮',
       'config.requireClarity.label': '理解确认前不生成提示词',
       'config.requireClarity.desc': '开启后，只要模型仍有疑问就只返回澄清问题，不生成提示词与方案；回答、跳过或一键忽略后再继续。',
       'config.scopeNote': '全局默认作用于所有未设置会话覆盖的会话；会话覆盖只影响当前会话，保存后立即生效。',
-      'config.globalSummary': '全局默认：首次提问 {ask} · 最多 {max} 题 · 确认前不生成 {gate}',
+      'config.globalSummary': '全局默认：首次提问 {ask} · 强度 {mode} · 累计 {max} 题 / 每轮 {perRound} 题 / 最多 {rounds} 轮 · 确认前不生成 {gate}',
       'config.sessionSummary': '当前会话：{summary}',
       'config.inheritedState': '跟随全局',
       'config.overrideState': '会话覆盖中',
@@ -214,6 +241,18 @@ window.__ModuleLoader__.load({
       'history.clearConfirm': 'Clear all',
       'history.cleared': 'History cleared.',
       'history.original': 'Original request',
+      'history.rounds': 'Clarification trail ({count} rounds)',
+      'history.round': 'Round {round}',
+      'history.roundAnswered': 'Answer',
+      'history.roundSkipped': 'Skipped',
+      'history.roundUnanswered': 'Unanswered',
+      'history.roundWhy': 'Why asked',
+      'history.roundResolution.open': 'Awaiting answer',
+      'history.roundResolution.answered': 'Continued with answers',
+      'history.roundResolution.finishNow': 'Generated from current answers',
+      'history.roundResolution.discardAll': 'Ignored all answers',
+      'history.roundResolution.regenerated': 'Regenerated',
+      'history.roundResolution.resolved': 'Resolved',
       'history.open': 'View prompt and plan',
       'history.loadError': 'Could not load history: {message}',
       'history.actionFailed': 'Action failed: {message}',
@@ -239,8 +278,13 @@ window.__ModuleLoader__.load({
       'result.optionsHint': 'Pick an option, or type your own answer below.',
       'result.skipQuestion': 'Skip this question',
       'result.skippedQuestion': 'Skipped (click to restore)',
-      'result.ignoreAll': 'Ignore all questions and generate now',
-      'result.questionProgress': '{asked} of {max} questions asked',
+      'result.finishNow': 'Generate now with current answers (no more questions)',
+      'result.discardAll': 'Ignore all answers and generate from assumptions',
+      'pending.title': 'Unfinished clarification from last time',
+      'pending.desc': '“{text}” still has {count} unanswered questions. Continue where you left off.',
+      'pending.resume': 'Continue last clarification',
+      'pending.discard': 'Discard',
+      'result.questionProgress': '{asked} of {max} questions · {rounds} of {maxRounds} rounds · up to {perRound} this round',
       'result.budgetRemaining': '{remaining} remaining',
       'result.clarifyStage': 'Clarification stage',
       'action.continueClarify': 'Continue with answers',
@@ -262,13 +306,23 @@ window.__ModuleLoader__.load({
       'config.saveError': 'Could not save settings: {message}',
       'config.askFirst.label': 'Allow questions on first pass',
       'config.askFirst.desc': 'When off, the first pass asks no questions and directly produces the prompt and plan; unknowns stay as assumptions.',
+      'config.questionMode.label': 'Question intensity',
+      'config.questionMode.desc': 'Smart: the model chooses the count by complexity; Force full: use the entire available budget each round; Off: no more questions.',
+      'config.questionMode.smart': 'Smart (default)',
+      'config.questionMode.max': 'Force full question budget',
+      'config.questionMode.off': 'Disable questions',
       'config.maxQuestions.label': 'Maximum questions (cumulative)',
       'config.maxQuestions.desc': 'The model chooses 0 to this limit based on complexity; simple requests may ask nothing. 0 disables questions.',
       'config.maxQuestions.unit': '{count}',
+      'config.maxPerRound.label': 'Maximum questions per round',
+      'config.maxPerRound.desc': 'Caps how many questions one round may ask so the model does not dump too many at once.',
+      'config.maxRounds.label': 'Maximum question rounds',
+      'config.maxRounds.desc': 'How many generation rounds may ask questions; once reached the model only produces the final content.',
+      'config.maxRounds.unit': '{count}',
       'config.requireClarity.label': 'No prompt until doubts are resolved',
       'config.requireClarity.desc': 'When on, the model only returns questions while doubts remain and withholds the prompt and plan until they are answered, skipped, or ignored.',
       'config.scopeNote': 'Global defaults apply to sessions without overrides; session overrides affect only that session and apply immediately.',
-      'config.globalSummary': 'Global: first-pass questions {ask} · max {max} · clarify gate {gate}',
+      'config.globalSummary': 'Global: first-pass questions {ask} · mode {mode} · total {max} / per round {perRound} / rounds {rounds} · clarify gate {gate}',
       'config.sessionSummary': 'This session: {summary}',
       'config.inheritedState': 'Following global',
       'config.overrideState': 'Session override active',
@@ -428,6 +482,7 @@ window.__ModuleLoader__.load({
 .rc-config-desc{font-size:12px;line-height:1.55;color:var(--dsw-alias-label-tertiary);}
 .rc-config-number-wrap{display:flex;align-items:center;gap:8px;flex:none;}
 .rc-config-number{width:88px;}
+.rc-config-mode{width:auto;min-width:170px;max-width:240px;}
 .rc-switch{position:relative;flex:none;width:40px;height:22px;padding:0;border:1px solid var(--dsw-alias-border-l2);border-radius:999px;background:var(--dsw-alias-bg-layer-1);cursor:pointer;}
 .rc-switch:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px;}
 .rc-switch:disabled{opacity:.55;cursor:not-allowed;}
@@ -439,6 +494,24 @@ window.__ModuleLoader__.load({
 .rc-config-error{font-size:12px;line-height:1.5;color:var(--dsw-alias-state-error-primary);}
 .rc-config-summary{margin:0;font-size:11.5px;line-height:1.55;color:var(--dsw-alias-label-tertiary);}
 .rc-gate-card{border-left:3px solid var(--dsw-alias-brand-primary);background:var(--dsw-alias-bg-base);}
+.rc-pending-card{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:11px 13px;border:1px solid var(--dsw-alias-state-business-primary);border-radius:10px;background:var(--dsw-alias-button-ghost-active-fill);}
+.rc-pending-copy{min-width:0;flex:1;display:flex;flex-direction:column;gap:2px;}
+.rc-pending-title{font-size:13px;font-weight:600;line-height:1.5;color:var(--dsw-alias-label-primary);}
+.rc-pending-text{font-size:12px;line-height:1.55;color:var(--dsw-alias-label-secondary);overflow-wrap:anywhere;}
+.rc-rounds{padding:0;overflow:hidden;}
+.rc-rounds-summary{cursor:pointer;padding:12px 14px;font-size:13px;font-weight:600;color:var(--dsw-alias-label-primary);user-select:none;}
+.rc-round-list{display:flex;flex-direction:column;gap:10px;padding:0 14px 13px;}
+.rc-round{border-top:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,.2));padding-top:9px;display:flex;flex-direction:column;gap:6px;}
+.rc-round-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;font-weight:600;color:var(--dsw-alias-label-primary);}
+.rc-round-resolution{font-weight:500;color:var(--dsw-alias-label-secondary);}
+.rc-round-question{display:flex;flex-direction:column;gap:4px;padding:7px 9px;border-radius:8px;background:var(--dsw-alias-bg-elevated,rgba(127,127,127,.08));font-size:12px;line-height:1.6;}
+.rc-round-question-title{font-weight:600;color:var(--dsw-alias-label-primary);overflow-wrap:anywhere;}
+.rc-round-why{color:var(--dsw-alias-label-secondary);overflow-wrap:anywhere;}
+.rc-round-answer{color:var(--dsw-alias-label-primary);overflow-wrap:anywhere;}
+.rc-round-skipped{color:var(--dsw-alias-label-secondary);}
+.rc-round-options{display:flex;flex-wrap:wrap;gap:5px;margin-top:2px;}
+.rc-round-option{font-size:11px;line-height:1.5;padding:2px 7px;border-radius:6px;border:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,.25));color:var(--dsw-alias-label-secondary);}
+.rc-round-option-picked{border-color:var(--dsw-alias-label-primary);color:var(--dsw-alias-label-primary);font-weight:600;}
 .rc-options{display:flex;flex-direction:column;gap:5px;}
 .rc-options-label{font-size:12px;font-weight:500;color:var(--dsw-alias-label-secondary);}
 .rc-options-list{display:flex;flex-wrap:wrap;gap:6px;}
@@ -846,14 +919,22 @@ window.__ModuleLoader__.load({
       } else if (current) {
         const globalSummary = t('config.globalSummary', {
           ask: state.global.askOnFirstPass ? t('common.on') : t('common.off'),
+          mode: t(`config.questionMode.${state.global.questionMode || 'smart'}`),
           max: state.global.maxQuestions,
+          perRound: state.global.maxQuestionsPerRound ?? 3,
+          rounds: state.global.maxRounds ?? 2,
           gate: state.global.requireClarity ? t('common.on') : t('common.off'),
         });
         const sessionSummary = state.session
           ? t('config.sessionSummary', {
-            summary: `${state.session.askOnFirstPass ? t('common.on') : t('common.off')} · ${state.session.maxQuestions} · ${state.session.requireClarity ? t('common.on') : t('common.off')}`,
+            summary: `${state.session.askOnFirstPass ? t('common.on') : t('common.off')} · ${t(`config.questionMode.${state.session.questionMode || 'smart'}`)} · ${state.session.maxQuestions}/${state.session.maxQuestionsPerRound ?? 3}/${state.session.maxRounds ?? 2} · ${state.session.requireClarity ? t('common.on') : t('common.off')}`,
           })
           : null;
+        const countRows = [
+          { key: 'maxQuestions', label: 'config.maxQuestions.label', desc: 'config.maxQuestions.desc', unit: 'config.maxQuestions.unit', values: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] },
+          { key: 'maxQuestionsPerRound', label: 'config.maxPerRound.label', desc: 'config.maxPerRound.desc', unit: 'config.maxQuestions.unit', values: [1, 2, 3, 4, 5, 6, 7, 8, 9] },
+          { key: 'maxRounds', label: 'config.maxRounds.label', desc: 'config.maxRounds.desc', unit: 'config.maxRounds.unit', values: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] },
+        ];
         const scopeNote = !hasSession
           ? t('config.scope.noSession')
           : scope === 'session'
@@ -910,8 +991,8 @@ window.__ModuleLoader__.load({
             h(
               'div',
               { className: 'rc-config-copy' },
-              h('label', { id: `${idPrefix}-max-label`, className: 'rc-config-label', htmlFor: `${idPrefix}-max` }, t('config.maxQuestions.label')),
-              h('div', { id: `${idPrefix}-max-desc`, className: 'rc-config-desc' }, t('config.maxQuestions.desc')),
+              h('label', { id: `${idPrefix}-mode-label`, className: 'rc-config-label', htmlFor: `${idPrefix}-mode` }, t('config.questionMode.label')),
+              h('div', { id: `${idPrefix}-mode-desc`, className: 'rc-config-desc' }, t('config.questionMode.desc')),
             ),
             h(
               'div',
@@ -919,21 +1000,51 @@ window.__ModuleLoader__.load({
               h(
                 'select',
                 {
-                  id: `${idPrefix}-max`,
-                  className: 'rc-select rc-config-number',
-                  value: String(current.maxQuestions ?? 3),
+                  id: `${idPrefix}-mode`,
+                  className: 'rc-select rc-config-mode',
+                  value: current.questionMode || 'smart',
                   disabled: savingOrLoading,
-                  'aria-describedby': `${idPrefix}-max-desc`,
-                  onChange: (event) => save({ ...current, maxQuestions: Number(event.target.value) }),
+                  'aria-describedby': `${idPrefix}-mode-desc`,
+                  onChange: (event) => save({ ...current, questionMode: event.target.value }),
                 },
-                Array.from({ length: 10 }, (_, count) => h(
+                ['smart', 'max', 'off'].map((mode) => h(
                   'option',
-                  { key: count, value: String(count) },
-                  t('config.maxQuestions.unit', { count }),
+                  { key: mode, value: mode },
+                  t(`config.questionMode.${mode}`),
                 )),
               ),
             ),
           ),
+          ...countRows.map((row) => h(
+            'div',
+            { key: row.key, className: 'rc-config-row' },
+            h(
+              'div',
+              { className: 'rc-config-copy' },
+              h('label', { id: `${idPrefix}-${row.key}-label`, className: 'rc-config-label', htmlFor: `${idPrefix}-${row.key}` }, t(row.label)),
+              h('div', { id: `${idPrefix}-${row.key}-desc`, className: 'rc-config-desc' }, t(row.desc)),
+            ),
+            h(
+              'div',
+              { className: 'rc-config-number-wrap' },
+              h(
+                'select',
+                {
+                  id: `${idPrefix}-${row.key}`,
+                  className: 'rc-select rc-config-number',
+                  value: String(current[row.key] ?? (row.key === 'maxQuestions' ? 3 : row.key === 'maxQuestionsPerRound' ? 3 : 2)),
+                  disabled: savingOrLoading,
+                  'aria-describedby': `${idPrefix}-${row.key}-desc`,
+                  onChange: (event) => save({ ...current, [row.key]: Number(event.target.value) }),
+                },
+                row.values.map((count) => h(
+                  'option',
+                  { key: count, value: String(count) },
+                  t(row.unit, { count }),
+                )),
+              ),
+            ),
+          )),
           h(ConfigToggle, {
             idPrefix: `${idPrefix}-clarity`,
             label: t('config.requireClarity.label'),
@@ -965,10 +1076,69 @@ window.__ModuleLoader__.load({
       );
     }
 
+    function ClarificationRounds({ t, rounds }) {
+      if (!Array.isArray(rounds) || rounds.length === 0) return null;
+      return h(
+        'details',
+        { className: 'rc-card rc-rounds' },
+        h('summary', { className: 'rc-rounds-summary' }, t('history.rounds', { count: rounds.length })),
+        h(
+          'div',
+          { className: 'rc-round-list' },
+          rounds.map((round, roundIndex) => {
+            const questions = Array.isArray(round && round.questions) ? round.questions : [];
+            const answers = Array.isArray(round && round.answers) ? round.answers : [];
+            const skippedQuestions = Array.isArray(round && round.skippedQuestions) ? round.skippedQuestions : [];
+            const roundNumber = round && Number.isInteger(round.round) ? round.round : roundIndex + 1;
+            const resolutionKey = round && round.resolution ? `history.roundResolution.${round.resolution}` : 'history.roundResolution.open';
+            const resolutionLabel = t(resolutionKey);
+            return h(
+              'div',
+              { key: `round-${roundNumber}`, className: 'rc-round' },
+              h(
+                'div',
+                { className: 'rc-round-head' },
+                h('span', null, t('history.round', { round: roundNumber })),
+                h('span', { className: 'rc-round-resolution' }, resolutionLabel === resolutionKey ? resolutionLabel : t(resolutionKey)),
+              ),
+              questions.map((question, questionIndex) => {
+                const text = String(question && question.question !== undefined ? question.question : question);
+                const why = question && typeof question.why === 'string' ? question.why : '';
+                const options = question && Array.isArray(question.options) ? question.options : [];
+                const answerItem = answers.find((item) => item && item.question === text);
+                const answer = answerItem ? String(answerItem.answer || '') : '';
+                const skipped = skippedQuestions.includes(text);
+                return h(
+                  'div',
+                  { key: `q-${questionIndex}`, className: 'rc-round-question' },
+                  h('div', { className: 'rc-round-question-title' }, `${questionIndex + 1}. ${text}`),
+                  why ? h('div', { className: 'rc-round-why' }, `${t('history.roundWhy')}: ${why}`) : null,
+                  options.length > 0 ? h(
+                    'div',
+                    { className: 'rc-round-options' },
+                    options.map((option, optionIndex) => h(
+                      'span',
+                      { key: `opt-${optionIndex}`, className: `rc-round-option${answer === option ? ' rc-round-option-picked' : ''}` },
+                      String(option),
+                    )),
+                  ) : null,
+                  answer
+                    ? h('div', { className: 'rc-round-answer' }, `${t('history.roundAnswered')}: ${answer}`)
+                    : skipped
+                      ? h('div', { className: 'rc-round-skipped' }, t('history.roundSkipped'))
+                      : h('div', { className: 'rc-round-skipped' }, t('history.roundUnanswered')),
+                );
+              }),
+            );
+          }),
+        ),
+      );
+    }
+
     function ResultSections(props) {
       const {
         t, result, mode, questions, answers, onAnswerChange, onPickOption, onSkipQuestion, skipped,
-        onIgnoreQuestions, ignoreDisabled, onCopy, copied, onFill, allowFill, idPrefix,
+        onFinishNow, onDiscardAll, finishNowDisabled, ignoreDisabled, onCopy, copied, onFill, allowFill, idPrefix,
       } = props;
       const interactive = mode === 'live';
       const qs = Array.isArray(questions) ? questions : (Array.isArray(result.questions) ? result.questions : []);
@@ -1016,11 +1186,20 @@ window.__ModuleLoader__.load({
         if (interactive) {
           questionChildren.push(h('p', { key: 'hint', className: 'rc-subhint' }, t('result.questionsHint')));
           if (typeof result.askedCount === 'number' && typeof result.maxQuestions === 'number') {
-            const budgetText = t('result.questionProgress', { asked: result.askedCount, max: result.maxQuestions })
+            const budgetText = t('result.questionProgress', {
+              asked: result.askedCount,
+              max: result.maxQuestions,
+              rounds: result.roundsUsed ?? 0,
+              maxRounds: result.maxRounds ?? 0,
+              perRound: result.maxQuestionsPerRound ?? 0,
+            })
               + (typeof result.remainingQuestions === 'number' && result.remainingQuestions > 0
                 ? ` · ${t('result.budgetRemaining', { remaining: result.remainingQuestions })}`
                 : '');
             questionChildren.push(h('p', { key: 'budget', className: 'rc-budget' }, budgetText));
+          }
+          if (result.questionWarning) {
+            questionChildren.push(h('p', { key: 'warning', className: 'rc-budget', role: 'status' }, result.questionWarning));
           }
           qs.forEach((question, index) => {
             const q = question && typeof question === 'object' ? question : { question: String(question || '') };
@@ -1081,16 +1260,26 @@ window.__ModuleLoader__.load({
               questionBody,
             ));
           });
-          if (typeof onIgnoreQuestions === 'function') {
+          if (typeof onFinishNow === 'function' || typeof onDiscardAll === 'function') {
             questionChildren.push(h(
               'div',
               { key: 'ignore-row', className: 'rc-question-actions' },
-              h('button', {
-                type: 'button',
-                className: 'rc-btn rc-btn-small',
-                disabled: ignoreDisabled,
-                onClick: onIgnoreQuestions,
-              }, t('result.ignoreAll')),
+              typeof onFinishNow === 'function'
+                ? h('button', {
+                  type: 'button',
+                  className: 'rc-btn rc-btn-small',
+                  disabled: ignoreDisabled || finishNowDisabled,
+                  onClick: onFinishNow,
+                }, t('result.finishNow'))
+                : null,
+              typeof onDiscardAll === 'function'
+                ? h('button', {
+                  type: 'button',
+                  className: 'rc-btn rc-btn-small',
+                  disabled: ignoreDisabled,
+                  onClick: onDiscardAll,
+                }, t('result.discardAll'))
+                : null,
             ));
           }
         } else {
@@ -1212,7 +1401,7 @@ window.__ModuleLoader__.load({
           }
           const result = item.result && typeof item.result === 'object' ? item.result : {};
           const snippet = (result.restatement || result.goal || item.rawText || '').replace(/\s+/g, ' ').trim();
-          const metaParts = [formatTimestamp(item.createdAt, props.locale), item.model || result.model || ''].filter(Boolean);
+          const metaParts = [formatTimestamp(item.updatedAt ?? item.createdAt, props.locale), item.model || result.model || ''].filter(Boolean);
           return h(
             'div',
             { key: item.id, className: 'rc-history-item', role: 'listitem' },
@@ -1285,6 +1474,7 @@ window.__ModuleLoader__.load({
       const [skipped, setSkipped] = useState({});
       const [status, setStatus] = useState('idle');
       const [result, setResult] = useState(null);
+      const [pending, setPending] = useState(null);
       const [error, setError] = useState('');
       const [copyKey, setCopyKey] = useState('');
       const [toast, setToast] = useState('');
@@ -1353,6 +1543,18 @@ window.__ModuleLoader__.load({
         }).catch(() => {
           if (!alive) return;
           setModelCatalog({ status: 'error', groups: [], sessionSelection: null });
+        });
+        return () => { alive = false; };
+      }, [open, sessionId]);
+
+      useEffect(() => {
+        if (!open) return undefined;
+        let alive = true;
+        const query = typeof sessionId === 'string' && sessionId ? `?sessionId=${encodeURIComponent(sessionId)}` : '';
+        apiRequest(`pending${query}`, { headers: { accept: 'application/json' } }).then((data) => {
+          if (alive) setPending(data.pending || null);
+        }).catch(() => {
+          if (alive) setPending(null);
         });
         return () => { alive = false; };
       }, [open, sessionId]);
@@ -1462,8 +1664,48 @@ window.__ModuleLoader__.load({
         }
       };
 
+      const resumePending = () => {
+        if (!pending || !pending.result || !Array.isArray(pending.result.questions)) return;
+        const restoredQuestions = pending.result.questions;
+        const restoredAnswers = {};
+        for (const item of Array.isArray(pending.answers) ? pending.answers : []) {
+          if (!item || typeof item.question !== 'string') continue;
+          const index = restoredQuestions.findIndex((question) => question && question.question === item.question);
+          if (index >= 0) restoredAnswers[index] = String(item.answer || '').slice(0, MAX_ANSWER);
+        }
+        const restoredSkipped = {};
+        for (const question of Array.isArray(pending.skippedQuestions) ? pending.skippedQuestions : []) {
+          const index = restoredQuestions.findIndex((entry) => entry && entry.question === question);
+          if (index >= 0) restoredSkipped[index] = true;
+        }
+        setTab('generate');
+        setRaw(String(pending.rawText || '').slice(0, MAX_INPUT));
+        setResult(pending.result);
+        setAnswers(restoredAnswers);
+        setSkipped(restoredSkipped);
+        setStatus('success');
+        setError('');
+        setCopyKey('');
+        setPending(null);
+      };
+
+      const discardPending = async () => {
+        const key = typeof sessionId === 'string' ? sessionId : '';
+        try {
+          await apiRequest('pending', {
+            method: 'POST',
+            headers: JSON_HEADERS,
+            body: JSON.stringify({ sessionId: key }),
+          });
+        } catch {
+          // The in-memory banner still dismisses; the host record may surface again on reopen.
+        }
+        setPending(null);
+      };
+
       const generate = async (options = {}) => {
-        const ignoreQuestions = !!(options && options.ignoreQuestions === true);
+        const finishNow = !!(options && options.finishNow === true);
+        const discardAll = !!(options && options.discardAll === true);
         const value = raw.trim();
         if (!value) {
           setError(t('error.empty'));
@@ -1486,20 +1728,26 @@ window.__ModuleLoader__.load({
         const payload = { rawText: value };
         if (typeof sessionId === 'string' && sessionId) payload.sessionId = sessionId;
         if (result && typeof result.askedCount === 'number') payload.askedSoFar = result.askedCount;
+        if (result && typeof result.roundsUsed === 'number') payload.roundsUsed = result.roundsUsed;
+        if (result && typeof result.draftId === 'string' && result.draftId) payload.draftId = result.draftId;
         const selectedModel = parseModelKey(modelKey);
         if (selectedModel) payload.selection = selectedModel;
-        const clarifications = questions
-          .map((question, index) => ({
-            question: question.question,
-            answer: skipped[index] === true ? '' : String(answers[index] || '').trim(),
-          }))
-          .filter((item) => item.answer !== '');
-        if (clarifications.length > 0) payload.answers = clarifications;
-        const skippedQuestions = questions
-          .filter((_, index) => skipped[index] === true)
-          .map((question) => question.question);
-        if (skippedQuestions.length > 0) payload.skippedQuestions = skippedQuestions;
-        if (ignoreQuestions) payload.ignoreQuestions = true;
+        if (discardAll) {
+          payload.discardAll = true;
+        } else {
+          const clarifications = questions
+            .map((question, index) => ({
+              question: question.question,
+              answer: skipped[index] === true ? '' : String(answers[index] || '').trim(),
+            }))
+            .filter((item) => item.answer !== '');
+          if (clarifications.length > 0) payload.answers = clarifications;
+          const skippedQuestions = questions
+            .filter((_, index) => skipped[index] === true)
+            .map((question) => question.question);
+          if (skippedQuestions.length > 0) payload.skippedQuestions = skippedQuestions;
+          if (finishNow) payload.finishNow = true;
+        }
 
         try {
           const response = await fetch(apiUrl('refine'), {
@@ -1529,12 +1777,14 @@ window.__ModuleLoader__.load({
             throw new Error(t('error.invalidResponse'));
           }
           setResult(data.result);
+          setPending(null);
           setAnswers({});
           setSkipped({});
           setStatus('success');
           setError('');
           if (ready) notifyHistoryChanged();
           if (data.saveWarning) showToast(String(data.saveWarning));
+          else if (data.questionWarning) showToast(String(data.questionWarning));
         } catch (failure) {
           if (controller.signal.aborted || (failure && failure.name === 'AbortError')) return;
           setError(failure && typeof failure.message === 'string' && failure.message ? failure.message : t('error.network'));
@@ -1731,6 +1981,28 @@ window.__ModuleLoader__.load({
               : modelCatalog.status === 'ready' ? h('span', { className: 'rc-model-hint' }, t('model.hint')) : null,
           );
 
+          if (pending && pending.result && Array.isArray(pending.result.questions) && pending.result.questions.length > 0) {
+            bodyChildren.push(h(
+              'div',
+              { key: 'pending', className: 'rc-pending-card' },
+              h(
+                'div',
+                { className: 'rc-pending-copy' },
+                h('div', { className: 'rc-pending-title' }, t('pending.title')),
+                h('div', { className: 'rc-pending-text' }, t('pending.desc', {
+                  text: String(pending.rawText || '').slice(0, 48),
+                  count: pending.result.questions.length,
+                })),
+              ),
+              h(
+                'div',
+                { className: 'rc-actions rc-head-actions' },
+                h('button', { type: 'button', className: 'rc-btn rc-btn-small rc-btn-primary', onClick: resumePending }, t('pending.resume')),
+                h('button', { type: 'button', className: 'rc-btn rc-btn-small', onClick: discardPending }, t('pending.discard')),
+              ),
+            ));
+          }
+
           bodyChildren.push(h(
             'div',
             { key: 'input' },
@@ -1815,7 +2087,9 @@ window.__ModuleLoader__.load({
                 onPickOption,
                 onSkipQuestion,
                 skipped,
-                onIgnoreQuestions: () => generate({ ignoreQuestions: true }),
+                onFinishNow: () => generate({ finishNow: true }),
+                onDiscardAll: () => generate({ discardAll: true }),
+                finishNowDisabled: !answered && !skippedAny,
                 ignoreDisabled: loading,
                 idPrefix: titleId,
                 onCopy: () => copyValue(result.prompt, 'live'),
@@ -1853,8 +2127,9 @@ window.__ModuleLoader__.load({
                 ),
               ),
               deleteConfirmId === item.id ? h('div', { className: 'rc-confirm-text' }, t('history.deleteTitle')) : null,
-              h('div', { className: 'rc-history-meta' }, [formatTimestamp(item.createdAt, activeLocale), item.model || itemResult.model || ''].filter(Boolean).join(' · ')),
-              h('div', { className: 'rc-card' }, h('h3', null, t('history.original')), h('p', { className: 'rc-p' }, item.rawText || '')),
+            h('div', { className: 'rc-history-meta' }, [formatTimestamp(item.updatedAt ?? item.createdAt, activeLocale), item.model || itemResult.model || ''].filter(Boolean).join(' · ')),
+            h('div', { className: 'rc-card' }, h('h3', null, t('history.original')), h('p', { className: 'rc-p' }, item.rawText || '')),
+            h(ClarificationRounds, { t, rounds: item.rounds }),
               h(ResultSections, {
                 t,
                 result: itemResult,
@@ -1990,6 +2265,18 @@ window.__ModuleLoader__.load({
       const { t, subscribe, getSnapshot, onBackToChat } = props;
       const localeSnapshot = React.useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
       const activeLocale = localeSnapshot && localeSnapshot.active ? localeSnapshot.active : 'zh';
+      const sessionSnapshot = typeof props.useSessions === 'function' ? props.useSessions((state) => state) : null;
+      let activeSessionId = '';
+      const sessionsById = sessionSnapshot && typeof sessionSnapshot === 'object' ? sessionSnapshot.byId : null;
+      if (sessionsById && typeof sessionsById === 'object') {
+        for (const [id, session] of Object.entries(sessionsById)) {
+          if (session && (session.retainedBy?.mainView ?? 0) > 0) {
+            activeSessionId = id;
+            break;
+          }
+        }
+      }
+      if (!activeSessionId) activeSessionId = lastKnownSessionId;
       const history = useHistoryList(true);
       const [query, setQuery] = useState('');
       const [selectedId, setSelectedId] = useState(null);
@@ -2150,8 +2437,9 @@ window.__ModuleLoader__.load({
               ),
             ),
             deleteConfirmId === selected.id ? h('div', { className: 'rc-confirm-text' }, t('history.deleteTitle')) : null,
-            h('div', { className: 'rc-history-meta' }, [formatTimestamp(selected.createdAt, activeLocale), selected.model || itemResult.model || ''].filter(Boolean).join(' · ')),
+            h('div', { className: 'rc-history-meta' }, [formatTimestamp(selected.updatedAt ?? selected.createdAt, activeLocale), selected.model || itemResult.model || ''].filter(Boolean).join(' · ')),
             h('div', { className: 'rc-card' }, h('h3', null, t('history.original')), h('p', { className: 'rc-p' }, selected.rawText || '')),
+            h(ClarificationRounds, { t, rounds: selected.rounds }),
             h(ResultSections, {
               t,
               result: itemResult,
@@ -2221,7 +2509,7 @@ window.__ModuleLoader__.load({
               ),
               h('div', { className: 'rc-actions rc-head-actions' }, headerActions),
             ),
-            h(ConfigPanel, { t, sessionId: lastKnownSessionId }),
+            h(ConfigPanel, { t, sessionId: activeSessionId }),
             content,
             h('p', { className: 'rc-page-foot' }, t('page.footNote')),
           ),

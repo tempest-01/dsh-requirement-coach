@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   MAX_QUESTIONS,
+  buildRepairPrompt,
   buildUserPrompt,
   extractJsonObject,
   normalizeResult,
@@ -102,9 +103,24 @@ test('buildUserPrompt injects dynamic question budget, complexity, options and s
   assert.match(noQuestions, /本轮允许提问 0 个，questions 必须为空数组/);
   assert.doesNotMatch(noQuestions, /最多可提出/);
 
-  const ignore = buildUserPrompt('原始需求', [], { allowQuestions: false, ignoreQuestions: true, skippedQuestions: ['旧问题'] });
-  assert.match(ignore, /一键忽略当前全部问题/);
-  assert.doesNotMatch(ignore, /用户已明确跳过/);
+  const maxMode = buildUserPrompt('原始需求', [], { allowQuestions: true, remainingQuestions: 2, questionMode: 'max' });
+  assert.match(maxMode, /强制用满.*恰好提出 2 个问题/);
+  assert.match(maxMode, /禁止编造用户事实/);
+
+  const discard = buildUserPrompt('原始需求', [], { allowQuestions: false, discardAll: true, skippedQuestions: ['旧问题'] });
+  assert.match(discard, /忽略全部问答，按假设生成/);
+  assert.match(discard, /不得使用或引用之前任何已填回答/);
+  assert.doesNotMatch(discard, /用户已明确跳过/);
+
+  const finish = buildUserPrompt('原始需求', [], { allowQuestions: false, finishNow: true, skippedQuestions: ['旧问题'] });
+  assert.match(finish, /按当前回答直接生成（不再追问）/);
+  assert.match(finish, /用户已明确跳过以下当前问题/);
+
+  const repair = buildRepairPrompt('原始提示词', '{"questions":[{"question":"已有问题"}]}', 1, 3);
+  assert.match(repair, /只提出了 1 个问题/);
+  assert.match(repair, /恰好提出 3 个问题，还差 2 个/);
+  assert.match(repair, /已有问题/);
+  assert.match(repair, /重新返回完整合法 JSON/);
 });
 
 test('normalizeResult keeps suggested options, drops invalid/duplicate/extra options', () => {

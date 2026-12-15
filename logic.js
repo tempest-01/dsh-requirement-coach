@@ -59,25 +59,31 @@ function buildControlSection(control = {}) {
     ? Math.max(0, control.remainingQuestions)
     : MAX_QUESTIONS;
   const requireClarity = control.requireClarity === true;
-  const ignoreQuestions = control.ignoreQuestions === true;
+  const finishNow = control.finishNow === true;
+  const discardAll = control.discardAll === true;
+  const mode = control.questionMode === 'max' ? 'max' : control.questionMode === 'off' ? 'off' : 'smart';
   const skipped = Array.isArray(control.skippedQuestions)
     ? control.skippedQuestions.map(text).filter(Boolean).slice(0, 12)
     : [];
 
   const lines = ['【本次运行约束（必须遵守，优先级高于系统提示中的一般规则）】'];
-  if (ignoreQuestions) {
-    lines.push('- 用户已选择一键忽略当前全部问题：本轮禁止再提出任何问题，questions 必须为空数组 []。把所有未确认信息列入 assumptions，并直接生成完整 prompt、plan 与 acceptance。');
+  if (discardAll) {
+    lines.push('- 用户选择“忽略全部问答，按假设生成”：不得使用或引用之前任何已填回答或跳过项，本轮也禁止再提出任何问题，questions 必须为空数组 []。把所有未确认信息列入 assumptions，并直接生成完整 prompt、plan 与 acceptance。');
+  } else if (finishNow) {
+    lines.push('- 用户选择“按当前回答直接生成（不再追问）”：本轮禁止再提出任何问题，questions 必须为空数组 []。把用户对当前问题已经填写的回答视为已确认信息，把跳过或未回答的内容列入 assumptions，并直接生成完整 prompt、plan 与 acceptance。');
   } else if (!allowQuestions) {
     lines.push('- 提问预算：本轮允许提问 0 个，questions 必须为空数组 []。把所有未确认信息列入 assumptions 或 prompt 的“假设（需确认）”，并直接生成完整 prompt、plan 与 acceptance。');
+  } else if (mode === 'max') {
+    lines.push(`- 提问强度为“强制用满”：本轮必须恰好提出 ${remaining} 个问题，不能少也不能多。真实歧义不足时，把关键假设改写为待确认问题，或让用户在范围、优先级、交付格式、验收标准中做选择；禁止编造用户事实，禁止问无关琐事。每个问题仍必须提供 why 与 options。`);
   } else {
     lines.push(`- 提问预算：本轮最多可提出 ${remaining} 个问题。请按需求复杂度自动决定 0 到 ${remaining} 个：简单清晰时直接 0 个，一般歧义 1 到 2 个，复杂或高影响决策才接近上限；每个问题尽量给出 2 到 4 个 options 候选选项（开放题可为空数组 []），但用户仍可自定义回答。`);
   }
-  if (!ignoreQuestions && requireClarity && allowQuestions) {
+  if (!finishNow && !discardAll && requireClarity && allowQuestions) {
     lines.push('- 用户开启了“理解确认前不生成提示词”：如果本轮还存在需要用户回答的关键问题（questions 非空），则只返回澄清问题，prompt 必须为空字符串，plan 与 acceptance 必须为空数组；只有 questions 为空数组时，才生成完整 prompt、plan 与 acceptance。');
-  } else if (!ignoreQuestions) {
+  } else {
     lines.push('- 本轮直接输出完整 prompt、plan 与 acceptance；questions 仅作为可选的后续补充问题。');
   }
-  if (!ignoreQuestions && skipped.length > 0) {
+  if (!discardAll && skipped.length > 0) {
     lines.push('- 用户已明确跳过以下当前问题，不要重复提问，将其视为未确认并写入 assumptions：');
     skipped.forEach((question, index) => lines.push(`  ${index + 1}. ${question}`));
   }
@@ -100,6 +106,18 @@ export function buildUserPrompt(rawText, answers = [], control = {}) {
     });
   }
   return sections.join('\n');
+}
+
+export function buildRepairPrompt(originalPrompt, previousOutput, gotCount, requiredCount) {
+  const previous = typeof previousOutput === 'string' ? previousOutput.slice(0, 16000) : '';
+  return `${originalPrompt}
+
+【上一轮输出需要修正】
+上一轮只提出了 ${gotCount} 个问题，但“强制用满”要求本轮恰好提出 ${requiredCount} 个问题，还差 ${requiredCount - gotCount} 个。
+上一轮 JSON：
+${previous}
+
+请保留已正确的分析、回答与提示词内容，只补足缺少的问题；新问题必须有 why 和 options，不得重复，不得编造用户事实。真实歧义不足时，改为确认关键假设或让用户选择范围、优先级、交付格式、验收标准。重新返回完整合法 JSON 对象，不要输出其他文字。`;
 }
 
 function balancedObjectAt(source, start) {

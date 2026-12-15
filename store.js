@@ -1,12 +1,21 @@
 export const STORE_DOMAIN_NAME = 'requirement_coach';
 export const STORE_VERSION = 1;
+export const HISTORY_VERSION = 2;
 export const HISTORY_TABLE = 'history';
+export const PENDING_TABLE = 'pending';
 export const MAX_HISTORY_ITEMS = 100;
+export const MAX_PENDING_ITEMS = 20;
 export const MAX_QUESTIONS_LIMIT = 9;
+export const MAX_ROUNDS_LIMIT = 9;
+export const QUESTION_MODES = Object.freeze(['smart', 'max', 'off']);
+export const ROUND_RESOLUTIONS = Object.freeze(['open', 'answered', 'finishNow', 'discardAll', 'regenerated', 'resolved']);
 
 export const DEFAULT_FEATURE_CONFIG = Object.freeze({
   askOnFirstPass: true,
+  questionMode: 'smart',
   maxQuestions: 3,
+  maxQuestionsPerRound: 3,
+  maxRounds: 2,
   requireClarity: false,
 });
 
@@ -29,6 +38,12 @@ export function parseFeatureConfig(value, fallback = DEFAULT_FEATURE_CONFIG) {
     if (typeof value.askOnFirstPass !== 'boolean') throw new TypeError('requirement_coach: askOnFirstPass must be a boolean');
     config.askOnFirstPass = value.askOnFirstPass;
   }
+  if (Object.prototype.hasOwnProperty.call(value, 'questionMode')) {
+    if (!QUESTION_MODES.includes(value.questionMode)) {
+      throw new RangeError(`requirement_coach: questionMode must be one of ${QUESTION_MODES.join(', ')}`);
+    }
+    config.questionMode = value.questionMode;
+  }
   if (Object.prototype.hasOwnProperty.call(value, 'requireClarity')) {
     if (typeof value.requireClarity !== 'boolean') throw new TypeError('requirement_coach: requireClarity must be a boolean');
     config.requireClarity = value.requireClarity;
@@ -38,6 +53,18 @@ export function parseFeatureConfig(value, fallback = DEFAULT_FEATURE_CONFIG) {
       throw new RangeError(`requirement_coach: maxQuestions must be an integer from 0 to ${MAX_QUESTIONS_LIMIT}`);
     }
     config.maxQuestions = value.maxQuestions;
+  }
+  if (Object.prototype.hasOwnProperty.call(value, 'maxQuestionsPerRound')) {
+    if (!Number.isInteger(value.maxQuestionsPerRound) || value.maxQuestionsPerRound < 1 || value.maxQuestionsPerRound > MAX_QUESTIONS_LIMIT) {
+      throw new RangeError(`requirement_coach: maxQuestionsPerRound must be an integer from 1 to ${MAX_QUESTIONS_LIMIT}`);
+    }
+    config.maxQuestionsPerRound = value.maxQuestionsPerRound;
+  }
+  if (Object.prototype.hasOwnProperty.call(value, 'maxRounds')) {
+    if (!Number.isInteger(value.maxRounds) || value.maxRounds < 0 || value.maxRounds > MAX_ROUNDS_LIMIT) {
+      throw new RangeError(`requirement_coach: maxRounds must be an integer from 0 to ${MAX_ROUNDS_LIMIT}`);
+    }
+    config.maxRounds = value.maxRounds;
   }
   return config;
 }
@@ -105,10 +132,73 @@ export function parseHistoryRecord(value) {
   if (!isPlainObject(value.result) || typeof value.result.prompt !== 'string' || value.result.prompt.trim() === '') {
     throw new TypeError('requirement_coach: history record result.prompt is required');
   }
+  if (value.updatedAt !== undefined && (typeof value.updatedAt !== 'number' || !Number.isFinite(value.updatedAt))) {
+    throw new TypeError('requirement_coach: history record updatedAt must be a finite number');
+  }
+  if (value.rounds !== undefined) {
+    if (!Array.isArray(value.rounds)) throw new TypeError('requirement_coach: history record rounds must be an array');
+    value.rounds.forEach(parseHistoryRound);
+  }
   return value;
 }
 
 export const historyRecordSchema = makeSchema(parseHistoryRecord);
+
+export function parseHistoryRound(value) {
+  if (!isPlainObject(value)) throw new TypeError('requirement_coach: history round must be an object');
+  if (!Number.isInteger(value.round) || value.round < 1) throw new TypeError('requirement_coach: history round number is invalid');
+  if (!Array.isArray(value.questions) || value.questions.length === 0) {
+    throw new TypeError('requirement_coach: history round questions must be a non-empty array');
+  }
+  for (const question of value.questions) {
+    if (!isPlainObject(question) || typeof question.question !== 'string') {
+      throw new TypeError('requirement_coach: history round question is invalid');
+    }
+  }
+  if (!Array.isArray(value.answers)) throw new TypeError('requirement_coach: history round answers must be an array');
+  for (const answer of value.answers) {
+    if (!isPlainObject(answer) || typeof answer.question !== 'string' || typeof answer.answer !== 'string') {
+      throw new TypeError('requirement_coach: history round answer is invalid');
+    }
+  }
+  if (!Array.isArray(value.skippedQuestions) || value.skippedQuestions.some((question) => typeof question !== 'string')) {
+    throw new TypeError('requirement_coach: history round skippedQuestions must be a string array');
+  }
+  if (!ROUND_RESOLUTIONS.includes(value.resolution)) {
+    throw new TypeError('requirement_coach: history round resolution is invalid');
+  }
+  return value;
+}
+
+export function parsePendingRecord(value) {
+  if (!isPlainObject(value)) throw new TypeError('requirement_coach: pending record must be an object');
+  if (typeof value.id !== 'string' || value.id === '') throw new TypeError('requirement_coach: pending id is required');
+  if (typeof value.sessionId !== 'string') throw new TypeError('requirement_coach: pending sessionId is required');
+  if (typeof value.updatedAt !== 'number' || !Number.isFinite(value.updatedAt)) {
+    throw new TypeError('requirement_coach: pending updatedAt must be a finite number');
+  }
+  if (typeof value.rawText !== 'string') throw new TypeError('requirement_coach: pending rawText is required');
+  if (!Number.isInteger(value.askedCount) || value.askedCount < 0) throw new TypeError('requirement_coach: pending askedCount is invalid');
+  if (!Number.isInteger(value.roundsUsed) || value.roundsUsed < 0) throw new TypeError('requirement_coach: pending roundsUsed is invalid');
+  if (!isPlainObject(value.result) || !Array.isArray(value.result.questions) || value.result.questions.length === 0) {
+    throw new TypeError('requirement_coach: pending result.questions must be a non-empty array');
+  }
+  if (!Array.isArray(value.answers)) throw new TypeError('requirement_coach: pending answers must be an array');
+  if (!Array.isArray(value.skippedQuestions)) throw new TypeError('requirement_coach: pending skippedQuestions must be an array');
+  if (value.draftId !== undefined && (typeof value.draftId !== 'string' || value.draftId === '')) {
+    throw new TypeError('requirement_coach: pending draftId must be a non-empty string');
+  }
+  if (value.createdAt !== undefined && (typeof value.createdAt !== 'number' || !Number.isFinite(value.createdAt))) {
+    throw new TypeError('requirement_coach: pending createdAt must be a finite number');
+  }
+  if (value.rounds !== undefined) {
+    if (!Array.isArray(value.rounds)) throw new TypeError('requirement_coach: pending rounds must be an array');
+    value.rounds.forEach(parseHistoryRound);
+  }
+  return value;
+}
+
+export const pendingRecordSchema = makeSchema(parsePendingRecord);
 
 /** Plain declaration matching DomainSpec; opened through ctx.storageDomain. */
 export const DOMAIN_SPEC = {
@@ -116,6 +206,7 @@ export const DOMAIN_SPEC = {
   version: STORE_VERSION,
   tables: {
     [HISTORY_TABLE]: { valueSchema: historyRecordSchema },
+    [PENDING_TABLE]: { valueSchema: pendingRecordSchema },
   },
   global: {
     schema: globalStateSchema,
@@ -130,15 +221,17 @@ export const DOMAIN_SPEC = {
 export function buildHistoryRecord(input) {
   const result = input.result;
   return {
-    version: STORE_VERSION,
+    version: HISTORY_VERSION,
     id: input.id,
     createdAt: input.createdAt,
+    updatedAt: typeof input.updatedAt === 'number' ? input.updatedAt : input.createdAt,
     title: typeof result.title === 'string' && result.title.trim() ? result.title.trim() : '需求整理',
     rawText: input.rawText,
     clarifications: Array.isArray(input.clarifications) ? input.clarifications : [],
     provider: typeof input.provider === 'string' ? input.provider : '',
     model: typeof input.model === 'string' ? input.model : (typeof result.model === 'string' ? result.model : ''),
     result,
+    rounds: Array.isArray(input.rounds) ? input.rounds : [],
   };
 }
 
@@ -147,6 +240,7 @@ export class CoachStore {
   constructor(domain, options = {}) {
     this.domain = domain;
     this.table = domain.table(HISTORY_TABLE);
+    this.pendingTable = domain.table(PENDING_TABLE);
     this.maxItems = Number.isInteger(options.maxItems) && options.maxItems > 0 ? options.maxItems : MAX_HISTORY_ITEMS;
   }
 
@@ -176,6 +270,29 @@ export class CoachStore {
     const id = typeof sessionId === 'string' && sessionId.trim() ? sessionId.trim() : null;
     const session = id ? current.sessionFeatures[id] ?? null : null;
     return { global: current.featureDefaults, session, effective: mergeFeatureConfig(current.featureDefaults, session) };
+  }
+
+  getPending(sessionId) {
+    const key = typeof sessionId === 'string' && sessionId.trim() ? sessionId.trim() : '__default__';
+    const record = this.pendingTable.get(key);
+    return record === undefined ? null : parsePendingRecord(record);
+  }
+
+  async savePending(sessionId, record) {
+    const trimmed = typeof sessionId === 'string' ? sessionId.trim() : '';
+    const key = trimmed || '__default__';
+    const validated = parsePendingRecord({ ...record, id: key, sessionId: trimmed });
+    await this.pendingTable.put(key, validated);
+    if (this.pendingTable.size > MAX_PENDING_ITEMS) {
+      const ordered = [...this.pendingTable.entries()].sort((left, right) => left[1].updatedAt - right[1].updatedAt);
+      await this.pendingTable.deleteMany(ordered.slice(0, this.pendingTable.size - MAX_PENDING_ITEMS).map(([pendingKey]) => pendingKey));
+    }
+    return validated;
+  }
+
+  async clearPending(sessionId) {
+    const key = typeof sessionId === 'string' && sessionId.trim() ? sessionId.trim() : '__default__';
+    return this.pendingTable.delete(key);
   }
 
   async setGlobalFeatureConfig(patch) {
@@ -216,10 +333,17 @@ export class CoachStore {
       items.push(parseHistoryRecord(value));
     }
     items.sort((left, right) => {
-      if (right.createdAt !== left.createdAt) return right.createdAt - left.createdAt;
+      const rightTime = right.updatedAt ?? right.createdAt;
+      const leftTime = left.updatedAt ?? left.createdAt;
+      if (rightTime !== leftTime) return rightTime - leftTime;
       return right.id.localeCompare(left.id);
     });
     return items;
+  }
+
+  getHistory(id) {
+    const record = this.table.get(id);
+    return record === undefined ? null : parseHistoryRecord(record);
   }
 
   async addHistory(record) {
@@ -231,9 +355,78 @@ export class CoachStore {
 
   async prune() {
     if (this.table.size <= this.maxItems) return 0;
-    const ordered = [...this.table.entries()].sort((left, right) => left[1].createdAt - right[1].createdAt);
+    const ordered = [...this.table.entries()].sort((left, right) => {
+      const leftTime = left[1].updatedAt ?? left[1].createdAt;
+      const rightTime = right[1].updatedAt ?? right[1].createdAt;
+      return leftTime - rightTime;
+    });
     const overflow = ordered.slice(0, this.table.size - this.maxItems).map(([key]) => key);
     return this.table.deleteMany(overflow);
+  }
+
+  async migrateLegacyHistory() {
+    const legacy = [...this.table.entries()]
+      .map(([key, value]) => ({ key, value }))
+      .filter(({ value }) => isPlainObject(value) && value.version !== HISTORY_VERSION && !Array.isArray(value.rounds));
+    if (legacy.length === 0) return 0;
+    legacy.sort((left, right) => left.value.createdAt - right.value.createdAt);
+    const windowMs = 2 * 60 * 60 * 1000;
+    const groups = [];
+    for (const item of legacy) {
+      const current = groups[groups.length - 1];
+      const previous = current ? current[current.length - 1] : null;
+      if (previous
+        && previous.value.rawText === item.value.rawText
+        && item.value.createdAt - previous.value.createdAt >= 0
+        && item.value.createdAt - previous.value.createdAt <= windowMs) {
+        current.push(item);
+      } else {
+        groups.push([item]);
+      }
+    }
+    let removed = 0;
+    for (const group of groups) {
+      const baseItem = group[group.length - 1];
+      const base = baseItem.value;
+      const rounds = [];
+      for (let index = 0; index < group.length; index += 1) {
+        const current = group[index].value;
+        const questions = Array.isArray(current.result?.questions) ? current.result.questions : [];
+        if (questions.length === 0) continue;
+        if (index < group.length - 1) {
+          const next = group[index + 1].value;
+          const answers = Array.isArray(next.clarifications) ? next.clarifications : [];
+          rounds.push({
+            round: rounds.length + 1,
+            questions,
+            answers,
+            skippedQuestions: [],
+            resolution: 'answered',
+          });
+        } else {
+          rounds.push({
+            round: rounds.length + 1,
+            questions,
+            answers: [],
+            skippedQuestions: [],
+            resolution: 'open',
+          });
+        }
+      }
+      const migrated = parseHistoryRecord({
+        ...base,
+        version: HISTORY_VERSION,
+        updatedAt: base.updatedAt ?? base.createdAt,
+        rounds,
+      });
+      await this.table.put(baseItem.key, migrated);
+      const obsoleteKeys = group.slice(0, -1).map((item) => item.key);
+      if (obsoleteKeys.length > 0) {
+        await this.table.deleteMany(obsoleteKeys);
+        removed += obsoleteKeys.length;
+      }
+    }
+    return removed;
   }
 
   async deleteHistory(id) {

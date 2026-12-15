@@ -4,6 +4,7 @@ import {
   MAX_ANSWER_CHARS,
   MAX_INPUT_CHARS,
   SYSTEM_PROMPT,
+  buildRepairPrompt,
   buildUserPrompt,
   extractJsonObject,
   normalizeResult,
@@ -13,6 +14,7 @@ import {
   DEFAULT_FEATURE_CONFIG,
   DOMAIN_SPEC,
   MAX_QUESTIONS_LIMIT,
+  MAX_ROUNDS_LIMIT,
   buildHistoryRecord,
   parseFeatureConfig,
 } from './store.js';
@@ -25,10 +27,11 @@ const HISTORY_DELETE_PATH = `${BASE_PATH}/history/delete`;
 const HISTORY_CLEAR_PATH = `${BASE_PATH}/history/clear`;
 const PREFERENCES_PATH = `${BASE_PATH}/preferences`;
 const CONFIG_PATH = `${BASE_PATH}/config`;
+const PENDING_PATH = `${BASE_PATH}/pending`;
 const MAX_BODY_BYTES = 32 * 1024;
 const REQUEST_TIMEOUT_MS = 90_000;
 const MAX_MODEL_TOKENS = 6000;
-const VERSION = '0.3.0';
+const VERSION = '0.4.1';
 
 export const name = 'requirement-coach';
 export const inject = ['webServer', 'llm', 'agents'];
@@ -206,6 +209,13 @@ function validateRequest(body) {
     }
     askedSoFar = body.askedSoFar;
   }
+  let roundsUsed = 0;
+  if (body.roundsUsed !== undefined && body.roundsUsed !== null) {
+    if (!Number.isInteger(body.roundsUsed) || body.roundsUsed < 0 || body.roundsUsed > 100) {
+      throw new HttpError(400, 'invalid_rounds', '已提问轮次格式不正确。');
+    }
+    roundsUsed = body.roundsUsed;
+  }
 
   const skippedQuestions = [];
   if (body.skippedQuestions !== undefined && body.skippedQuestions !== null) {
@@ -221,15 +231,27 @@ function validateRequest(body) {
   }
 
   const sessionId = typeof body.sessionId === 'string' ? body.sessionId.trim().slice(0, 200) : '';
+  let draftId = '';
+  if (body.draftId !== undefined && body.draftId !== null) {
+    if (typeof body.draftId !== 'string') throw new HttpError(400, 'invalid_draft_id', '整形草稿标识格式不正确。');
+    const candidate = body.draftId.trim();
+    if (candidate !== '' && (!/^[A-Za-z0-9_-]{1,100}$/.test(candidate))) {
+      throw new HttpError(400, 'invalid_draft_id', '整形草稿标识格式不正确。');
+    }
+    draftId = candidate;
+  }
   const selection = body.selection === undefined || body.selection === null ? null : parseModelRef(body.selection);
   return {
     rawText,
     answers,
     sessionId,
+    draftId,
     selection,
     askedSoFar,
+    roundsUsed,
     skippedQuestions,
-    ignoreQuestions: body.ignoreQuestions === true,
+    finishNow: body.finishNow === true,
+    discardAll: body.discardAll === true || body.ignoreQuestions === true,
   };
 }
 
@@ -413,6 +435,56 @@ async function callModel(ctx, selection, userPrompt, signal) {
   return { output, finishKind, modelFailure };
 }
 
+function copyRoundQuestions(questions) {
+  return (Array.isArray(questions) ? questions : []).map((question) => ({
+    question: String(question?.question ?? ''),
+    why: String(question?.why ?? ''),
+    options: Array.isArray(question?.options) ? question.options.map((option) => String(option)) : [],
+  }));
+}
+
+function updateClarificationTrail(previousRounds, result, input, discardAll, finishNow) {
+  const rounds = Array.isArray(previousRounds) ? JSON.parse(JSON.stringify(previousRounds)) : [];
+  let replacedOpenRound = false;
+  if (rounds.length > 0) {
+    const last = rounds[rounds.length - 1];
+    if (last.resolution === 'open') {
+      const submitted = input.answers.length > 0 || input.skippedQuestions.length > 0;
+      if (discardAll) {
+        last.answers = [];
+        last.skippedQuestions = [];
+        last.resolution = 'discardAll';
+      } else if (finishNow) {
+        last.answers = input.answers.map((item) => ({ question: item.question, answer: item.answer }));
+        last.skippedQuestions = input.skippedQuestions.slice();
+        last.resolution = 'finishNow';
+      } else if (submitted) {
+        last.answers = input.answers.map((item) => ({ question: item.question, answer: item.answer }));
+        last.skippedQuestions = input.skippedQuestions.slice();
+        last.resolution = 'answered';
+      } else if (result.questions.length > 0) {
+        last.questions = copyRoundQuestions(result.questions);
+        last.warning = result.questionWarning || '';
+        replacedOpenRound = true;
+      } else {
+        last.resolution = 'regenerated';
+      }
+    }
+  }
+  if (result.questions.length > 0 && !replacedOpenRound) {
+    rounds.push({
+      round: rounds.length + 1,
+      questions: copyRoundQuestions(result.questions),
+      answers: [],
+      skippedQuestions: [],
+      resolution: 'open',
+      questionMode: result.questionMode,
+      warning: result.questionWarning || '',
+    });
+  }
+  return rounds;
+}
+
 async function handleRefine(ctx, req, res, isAuthorized, getStore) {
   if (!allowedMethod(req, res, isAuthorized, 'POST')) return;
   if (!/^application\/json(?:\s*;|$)/i.test(String(req.headers?.['content-type'] ?? ''))) {
@@ -437,17 +509,51 @@ async function handleRefine(ctx, req, res, isAuthorized, getStore) {
   const features = store
     ? store.getFeatureConfig(input.sessionId).effective
     : { ...DEFAULT_FEATURE_CONFIG };
-  const remainingBefore = Math.max(0, features.maxQuestions - input.askedSoFar);
-  const firstPass = input.askedSoFar === 0 && input.answers.length === 0 && input.skippedQuestions.length === 0;
-  const allowQuestions = !input.ignoreQuestions
-    && remainingBefore > 0
+  const pendingLookup = store ? store.getPending(input.sessionId) : null;
+  let draftId = input.draftId;
+  if (!draftId && pendingLookup && pendingLookup.rawText === input.rawText && pendingLookup.draftId) {
+    draftId = pendingLookup.draftId;
+  }
+  if (!draftId) draftId = randomUUID();
+  let existingHistory = store ? store.getHistory(draftId) : null;
+  if (existingHistory && existingHistory.rawText !== input.rawText) {
+    draftId = randomUUID();
+    existingHistory = null;
+  }
+  const existingPending = pendingLookup && pendingLookup.rawText === input.rawText && pendingLookup.draftId === draftId
+    ? pendingLookup
+    : null;
+  const baseRounds = existingHistory && Array.isArray(existingHistory.rounds)
+    ? existingHistory.rounds
+    : (existingPending && Array.isArray(existingPending.rounds) ? existingPending.rounds : []);
+  const discardAll = input.discardAll;
+  const finishNow = !discardAll && input.finishNow;
+  const mode = features.questionMode === 'max' || features.questionMode === 'off' ? features.questionMode : 'smart';
+  const remainingTotal = Math.max(0, features.maxQuestions - input.askedSoFar);
+  const roundsLeft = Math.max(0, features.maxRounds - input.roundsUsed);
+  const firstPass = input.askedSoFar === 0
+    && input.roundsUsed === 0
+    && input.answers.length === 0
+    && input.skippedQuestions.length === 0;
+  const budgetAvailable = !discardAll
+    && !finishNow
+    && mode !== 'off'
+    && remainingTotal > 0
+    && roundsLeft > 0
     && !(firstPass && !features.askOnFirstPass);
+  const perCallLimit = budgetAvailable ? Math.min(remainingTotal, features.maxQuestionsPerRound) : 0;
+  const allowQuestions = budgetAvailable && perCallLimit > 0;
+  const forceFullQuestions = allowQuestions && mode === 'max';
+  const answersForModel = discardAll ? [] : input.answers;
+  const skippedForModel = discardAll ? [] : input.skippedQuestions;
   const control = {
     allowQuestions,
-    remainingQuestions: remainingBefore,
+    remainingQuestions: perCallLimit,
     requireClarity: features.requireClarity,
-    ignoreQuestions: input.ignoreQuestions,
-    skippedQuestions: input.skippedQuestions,
+    questionMode: mode,
+    finishNow,
+    discardAll,
+    skippedQuestions: skippedForModel,
   };
 
   const selection = await resolveGenerationSelection(ctx, input, store);
@@ -467,7 +573,8 @@ async function handleRefine(ctx, req, res, isAuthorized, getStore) {
   res.on?.('close', onClose);
 
   try {
-    const outcome = await callModel(ctx, selection, buildUserPrompt(input.rawText, input.answers, control), controller.signal);
+    const userPrompt = buildUserPrompt(input.rawText, answersForModel, control);
+    const outcome = await callModel(ctx, selection, userPrompt, controller.signal);
     if (controller.signal.aborted) {
       if (timedOut) return sendJson(res, 504, failure(504, 'timeout', '模型响应超时，请稍后重试。'));
       return;
@@ -478,12 +585,16 @@ async function handleRefine(ctx, req, res, isAuthorized, getStore) {
       return sendJson(res, status, { ok: false, error: mapped });
     }
 
-    const parsed = extractJsonObject(outcome.output);
-    const result = parsed ? normalizeResult(parsed, input.rawText, selection.model, {
+    const normalizeOptions = {
       allowQuestions,
       requireClarity: features.requireClarity,
-      maxQuestions: remainingBefore,
-    }) : null;
+      maxQuestions: perCallLimit,
+    };
+    const parseOutcome = (source) => {
+      const parsed = extractJsonObject(source.output);
+      return parsed ? normalizeResult(parsed, input.rawText, selection.model, normalizeOptions) : null;
+    };
+    let result = parseOutcome(outcome);
     if (!result) {
       const truncated = outcome.finishKind === 'max-tokens';
       return sendJson(res, 502, failure(
@@ -493,23 +604,59 @@ async function handleRefine(ctx, req, res, isAuthorized, getStore) {
       ));
     }
 
-    const askedCount = input.askedSoFar + (allowQuestions ? result.questions.length : 0);
+    let questionWarning = null;
+    if (forceFullQuestions && result.questions.length < perCallLimit) {
+      try {
+        const repairPrompt = buildRepairPrompt(userPrompt, outcome.output, result.questions.length, perCallLimit);
+        const repairOutcome = await callModel(ctx, selection, repairPrompt, controller.signal);
+        if (controller.signal.aborted) throw Object.assign(new Error('aborted'), { name: 'AbortError' });
+        if (repairOutcome.finishKind !== 'error' && repairOutcome.finishKind !== 'aborted') {
+          const repaired = parseOutcome(repairOutcome);
+          if (repaired && repaired.questions.length >= result.questions.length) result = repaired;
+        }
+      } catch (error) {
+        if (controller.signal.aborted) throw error;
+        const reason = error instanceof Error ? error.message : String(error);
+        console.error(`[requirement-coach] forced-question repair failed: ${reason}`);
+      }
+      if (result.questions.length < perCallLimit) {
+        questionWarning = `强制用满提问模式要求本轮提出 ${perCallLimit} 个问题，但模型只返回了 ${result.questions.length} 个，已按实际数量继续。`;
+      }
+    }
+
+    const questionsAsked = allowQuestions ? result.questions.length : 0;
+    const askedCount = input.askedSoFar + questionsAsked;
+    const roundsUsed = input.roundsUsed + (questionsAsked > 0 ? 1 : 0);
     result.askedCount = askedCount;
     result.maxQuestions = features.maxQuestions;
     result.remainingQuestions = Math.max(0, features.maxQuestions - askedCount);
+    result.roundsUsed = roundsUsed;
+    result.maxRounds = features.maxRounds;
+    result.remainingRounds = Math.max(0, features.maxRounds - roundsUsed);
+    result.maxQuestionsPerRound = features.maxQuestionsPerRound;
+    result.questionMode = mode;
+    if (questionWarning) result.questionWarning = questionWarning;
+    result.draftId = draftId;
 
     let historyId = null;
     let saveWarning = null;
+    let pendingSaved = false;
+    const now = Date.now();
+    const createdAt = existingHistory?.createdAt ?? existingPending?.createdAt ?? existingPending?.updatedAt ?? now;
+    const rounds = updateClarificationTrail(baseRounds, result, input, discardAll, finishNow);
+
     if (result.ready && store) {
       try {
         const record = buildHistoryRecord({
-          id: randomUUID(),
-          createdAt: Date.now(),
+          id: draftId,
+          createdAt,
+          updatedAt: now,
           rawText: input.rawText,
-          clarifications: input.answers,
+          clarifications: discardAll ? [] : answersForModel,
           result,
           provider: selection.provider,
           model: selection.model,
+          rounds,
         });
         await store.addHistory(record);
         historyId = record.id;
@@ -522,13 +669,47 @@ async function handleRefine(ctx, req, res, isAuthorized, getStore) {
       saveWarning = '历史存储暂不可用，本次结果未保存到历史记录。';
     }
 
+    if (store && result.questions.length > 0) {
+      try {
+        await store.savePending(input.sessionId, {
+          draftId,
+          createdAt,
+          updatedAt: now,
+          rawText: input.rawText,
+          answers: discardAll ? [] : answersForModel,
+          skippedQuestions: discardAll ? [] : skippedForModel,
+          askedCount,
+          roundsUsed,
+          provider: selection.provider,
+          model: selection.model,
+          result,
+          rounds,
+        });
+        pendingSaved = true;
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        console.error(`[requirement-coach] pending clarification save failed: ${reason}`);
+        if (!result.ready) saveWarning = '本次澄清进度未能保存，关闭后可能无法继续上次澄清。';
+      }
+    } else if (store) {
+      try {
+        await store.clearPending(input.sessionId);
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        console.error(`[requirement-coach] pending clarification clear failed: ${reason}`);
+      }
+    }
+
     return sendJson(res, 200, {
       ok: true,
       result,
       meta: { provider: selection.provider, model: selection.model, source: selection.source },
       config: features,
+      draftId,
       historyId,
       saveWarning,
+      questionWarning,
+      pendingSaved,
     });
   } catch (error) {
     if (timedOut) return sendJson(res, 504, failure(504, 'timeout', '模型响应超时，请稍后重试。'));
@@ -662,7 +843,13 @@ function validateFeaturePatchOrThrow(values) {
     parseFeatureConfig(values, DEFAULT_FEATURE_CONFIG);
   } catch (error) {
     if (error instanceof RangeError) {
-      throw new HttpError(400, 'invalid_config', `最多提问问题数必须是 0 到 ${MAX_QUESTIONS_LIMIT} 的整数。`);
+      const message = String(error.message || '');
+      let detail = '配置项包含无效值，请检查后重试。';
+      if (message.includes('questionMode')) detail = '提问强度必须是 smart、max 或 off。';
+      else if (message.includes('maxQuestionsPerRound')) detail = `每轮最多提问数必须是 1 到 ${MAX_QUESTIONS_LIMIT} 的整数。`;
+      else if (message.includes('maxRounds')) detail = `最多提问轮次必须是 0 到 ${MAX_ROUNDS_LIMIT} 的整数。`;
+      else if (message.includes('maxQuestions')) detail = `最多提问问题数必须是 0 到 ${MAX_QUESTIONS_LIMIT} 的整数。`;
+      throw new HttpError(400, 'invalid_config', detail);
     }
     throw new HttpError(400, 'invalid_config', '配置项包含无效值，请检查后重试。');
   }
@@ -748,6 +935,43 @@ async function handleConfig(req, res, isAuthorized, getStore) {
   return sendJson(res, 405, failure(405, 'method_not_allowed', '此接口支持 GET 或 PUT 请求。'));
 }
 
+async function handlePending(req, res, isAuthorized, getStore) {
+  if (!isAuthorized(req)) {
+    return sendJson(res, 403, failure(403, 'forbidden', '只允许来自 DSH 的已授权同源请求。'));
+  }
+  if (req.method === 'GET') {
+    const url = new URL(req.url ?? '/', 'http://localhost');
+    const sessionId = (url.searchParams.get('sessionId') ?? '').trim().slice(0, 200);
+    let store;
+    try {
+      store = await getStore();
+    } catch (error) {
+      if (error instanceof HttpError) return sendJson(res, error.status, failure(error.status, error.code, error.message));
+      throw error;
+    }
+    return sendJson(res, 200, { ok: true, pending: store.getPending(sessionId) });
+  }
+  if (req.method === 'POST') {
+    if (!/^application\/json(?:\s*;|$)/i.test(String(req.headers?.['content-type'] ?? ''))) {
+      return sendJson(res, 415, failure(415, 'unsupported_media_type', '请求头 Content-Type 必须是 application/json。'));
+    }
+    const body = await readJsonOrSend(req, res);
+    if (body === null) return;
+    const sessionId = typeof body.sessionId === 'string' ? body.sessionId.trim().slice(0, 200) : '';
+    let store;
+    try {
+      store = await getStore();
+    } catch (error) {
+      if (error instanceof HttpError) return sendJson(res, error.status, failure(error.status, error.code, error.message));
+      throw error;
+    }
+    const cleared = await store.clearPending(sessionId);
+    return sendJson(res, 200, { ok: true, cleared });
+  }
+  res.setHeader?.('allow', 'GET, POST');
+  return sendJson(res, 405, failure(405, 'method_not_allowed', '此接口支持 GET 或 POST 请求。'));
+}
+
 function handleHealth(req, res, isAuthorized) {
   if (!allowedMethod(req, res, isAuthorized, 'GET')) return;
   return sendJson(res, 200, { ok: true, name: '@local/dsh-requirement-coach', version: VERSION });
@@ -779,9 +1003,16 @@ export function apply(ctx) {
   let storeError = null;
   const storageDomain = safeGet(ctx, 'storageDomain');
   if (storageDomain && typeof storageDomain.open === 'function') {
-    storePromise = storageDomain.open(DOMAIN_SPEC).then((domain) => {
+    storePromise = storageDomain.open(DOMAIN_SPEC).then(async (domain) => {
       openedDomain = domain;
       storeInstance = new CoachStore(domain);
+      try {
+        const removed = await storeInstance.migrateLegacyHistory();
+        if (removed > 0) console.log(`[requirement-coach] merged ${removed} duplicate legacy history record(s)`);
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        console.error(`[requirement-coach] legacy history migration failed: ${reason}`);
+      }
       return storeInstance;
     }).catch((error) => {
       storeError = error;
@@ -842,6 +1073,7 @@ export function apply(ctx) {
     { path: HISTORY_CLEAR_PATH, method: 'POST', label: 'history clear', handler: (req, res) => handleHistoryClear(req, res, isAuthorized, getStore) },
     { path: PREFERENCES_PATH, method: 'PUT', label: 'preferences', handler: (req, res) => handlePreferences(req, res, isAuthorized, getStore, ctx) },
     { path: CONFIG_PATH, method: 'GET/PUT', label: 'config', handler: (req, res) => handleConfig(req, res, isAuthorized, getStore) },
+    { path: PENDING_PATH, method: 'GET/POST', label: 'pending', handler: (req, res) => handlePending(req, res, isAuthorized, getStore) },
   ];
 
   ctx.effect(() => {
