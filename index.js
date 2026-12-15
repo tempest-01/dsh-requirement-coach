@@ -8,7 +8,14 @@ import {
   extractJsonObject,
   normalizeResult,
 } from './logic.js';
-import { CoachStore, DOMAIN_SPEC, buildHistoryRecord } from './store.js';
+import {
+  CoachStore,
+  DEFAULT_FEATURE_CONFIG,
+  DOMAIN_SPEC,
+  MAX_QUESTIONS_LIMIT,
+  buildHistoryRecord,
+  parseFeatureConfig,
+} from './store.js';
 
 const BASE_PATH = '/api/dsh-requirement-coach';
 const HEALTH_PATH = `${BASE_PATH}/health`;
@@ -17,10 +24,11 @@ const HISTORY_PATH = `${BASE_PATH}/history`;
 const HISTORY_DELETE_PATH = `${BASE_PATH}/history/delete`;
 const HISTORY_CLEAR_PATH = `${BASE_PATH}/history/clear`;
 const PREFERENCES_PATH = `${BASE_PATH}/preferences`;
+const CONFIG_PATH = `${BASE_PATH}/config`;
 const MAX_BODY_BYTES = 32 * 1024;
 const REQUEST_TIMEOUT_MS = 90_000;
 const MAX_MODEL_TOKENS = 6000;
-const VERSION = '0.2.0';
+const VERSION = '0.3.0';
 
 export const name = 'requirement-coach';
 export const inject = ['webServer', 'llm', 'agents'];
@@ -187,13 +195,42 @@ function validateRequest(body) {
         throw new HttpError(400, 'answer_too_long', `每条补充回答最多 ${MAX_ANSWER_CHARS} 字。`);
       }
       answers.push({ question, answer });
-      if (answers.length >= 4) break;
+      if (answers.length >= 12) break;
+    }
+  }
+
+  let askedSoFar = 0;
+  if (body.askedSoFar !== undefined && body.askedSoFar !== null) {
+    if (!Number.isInteger(body.askedSoFar) || body.askedSoFar < 0 || body.askedSoFar > 100) {
+      throw new HttpError(400, 'invalid_budget', '已提问数量格式不正确。');
+    }
+    askedSoFar = body.askedSoFar;
+  }
+
+  const skippedQuestions = [];
+  if (body.skippedQuestions !== undefined && body.skippedQuestions !== null) {
+    if (!Array.isArray(body.skippedQuestions)) {
+      throw new HttpError(400, 'invalid_skipped_questions', '跳过的问题列表格式不正确。');
+    }
+    for (const item of body.skippedQuestions) {
+      const question = text(item).slice(0, 1000);
+      if (!question) continue;
+      skippedQuestions.push(question);
+      if (skippedQuestions.length >= 12) break;
     }
   }
 
   const sessionId = typeof body.sessionId === 'string' ? body.sessionId.trim().slice(0, 200) : '';
   const selection = body.selection === undefined || body.selection === null ? null : parseModelRef(body.selection);
-  return { rawText, answers, sessionId, selection };
+  return {
+    rawText,
+    answers,
+    sessionId,
+    selection,
+    askedSoFar,
+    skippedQuestions,
+    ignoreQuestions: body.ignoreQuestions === true,
+  };
 }
 
 function normalizeCatalog(raw) {
@@ -397,6 +434,22 @@ async function handleRefine(ctx, req, res, isAuthorized, getStore) {
     store = null;
   }
 
+  const features = store
+    ? store.getFeatureConfig(input.sessionId).effective
+    : { ...DEFAULT_FEATURE_CONFIG };
+  const remainingBefore = Math.max(0, features.maxQuestions - input.askedSoFar);
+  const firstPass = input.askedSoFar === 0 && input.answers.length === 0 && input.skippedQuestions.length === 0;
+  const allowQuestions = !input.ignoreQuestions
+    && remainingBefore > 0
+    && !(firstPass && !features.askOnFirstPass);
+  const control = {
+    allowQuestions,
+    remainingQuestions: remainingBefore,
+    requireClarity: features.requireClarity,
+    ignoreQuestions: input.ignoreQuestions,
+    skippedQuestions: input.skippedQuestions,
+  };
+
   const selection = await resolveGenerationSelection(ctx, input, store);
   if (!selection) {
     return sendJson(res, 503, failure(503, 'no_model', '当前会话没有可用模型，请先在 DSH 中配置并选择模型。'));
@@ -414,7 +467,7 @@ async function handleRefine(ctx, req, res, isAuthorized, getStore) {
   res.on?.('close', onClose);
 
   try {
-    const outcome = await callModel(ctx, selection, buildUserPrompt(input.rawText, input.answers), controller.signal);
+    const outcome = await callModel(ctx, selection, buildUserPrompt(input.rawText, input.answers, control), controller.signal);
     if (controller.signal.aborted) {
       if (timedOut) return sendJson(res, 504, failure(504, 'timeout', '模型响应超时，请稍后重试。'));
       return;
@@ -426,7 +479,11 @@ async function handleRefine(ctx, req, res, isAuthorized, getStore) {
     }
 
     const parsed = extractJsonObject(outcome.output);
-    const result = parsed ? normalizeResult(parsed, input.rawText, selection.model) : null;
+    const result = parsed ? normalizeResult(parsed, input.rawText, selection.model, {
+      allowQuestions,
+      requireClarity: features.requireClarity,
+      maxQuestions: remainingBefore,
+    }) : null;
     if (!result) {
       const truncated = outcome.finishKind === 'max-tokens';
       return sendJson(res, 502, failure(
@@ -436,9 +493,14 @@ async function handleRefine(ctx, req, res, isAuthorized, getStore) {
       ));
     }
 
+    const askedCount = input.askedSoFar + (allowQuestions ? result.questions.length : 0);
+    result.askedCount = askedCount;
+    result.maxQuestions = features.maxQuestions;
+    result.remainingQuestions = Math.max(0, features.maxQuestions - askedCount);
+
     let historyId = null;
     let saveWarning = null;
-    if (store) {
+    if (result.ready && store) {
       try {
         const record = buildHistoryRecord({
           id: randomUUID(),
@@ -456,7 +518,7 @@ async function handleRefine(ctx, req, res, isAuthorized, getStore) {
         console.error(`[requirement-coach] history save failed: ${reason}`);
         saveWarning = '本次结果已生成，但写入历史记录失败。';
       }
-    } else {
+    } else if (result.ready && store === null) {
       saveWarning = '历史存储暂不可用，本次结果未保存到历史记录。';
     }
 
@@ -464,6 +526,7 @@ async function handleRefine(ctx, req, res, isAuthorized, getStore) {
       ok: true,
       result,
       meta: { provider: selection.provider, model: selection.model, source: selection.source },
+      config: features,
       historyId,
       saveWarning,
     });
@@ -591,6 +654,100 @@ async function handlePreferences(req, res, isAuthorized, getStore, ctx) {
   return sendJson(res, 200, { ok: true, preferredModel: saved.preferredModel });
 }
 
+function validateFeaturePatchOrThrow(values) {
+  if (!isPlainObject(values)) {
+    throw new HttpError(400, 'invalid_config', '配置项的格式不正确。');
+  }
+  try {
+    parseFeatureConfig(values, DEFAULT_FEATURE_CONFIG);
+  } catch (error) {
+    if (error instanceof RangeError) {
+      throw new HttpError(400, 'invalid_config', `最多提问问题数必须是 0 到 ${MAX_QUESTIONS_LIMIT} 的整数。`);
+    }
+    throw new HttpError(400, 'invalid_config', '配置项包含无效值，请检查后重试。');
+  }
+}
+
+function sendConfigSnapshot(store, sessionId, res) {
+  const featureState = store.getFeatureConfig(sessionId);
+  return sendJson(res, 200, {
+    ok: true,
+    sessionId: sessionId || null,
+    global: featureState.global,
+    session: featureState.session,
+    effective: featureState.effective,
+  });
+}
+
+async function handleConfigGet(req, res, getStore) {
+  const url = new URL(req.url ?? '/', 'http://localhost');
+  const sessionId = (url.searchParams.get('sessionId') ?? '').trim().slice(0, 200);
+  let store;
+  try {
+    store = await getStore();
+  } catch (error) {
+    if (error instanceof HttpError) return sendJson(res, error.status, failure(error.status, error.code, error.message));
+    throw error;
+  }
+  return sendConfigSnapshot(store, sessionId, res);
+}
+
+async function handleConfigPut(req, res, getStore) {
+  if (!/^application\/json(?:\s*;|$)/i.test(String(req.headers?.['content-type'] ?? ''))) {
+    return sendJson(res, 415, failure(415, 'unsupported_media_type', '请求头 Content-Type 必须是 application/json。'));
+  }
+  const body = await readJsonOrSend(req, res);
+  if (body === null) return;
+  const scope = body.scope;
+  const sessionId = typeof body.sessionId === 'string' ? body.sessionId.trim().slice(0, 200) : '';
+  if (scope !== 'global' && scope !== 'session') {
+    return sendJson(res, 400, failure(400, 'invalid_scope', '配置范围必须是 global 或 session。'));
+  }
+  if (scope === 'session' && !sessionId) {
+    return sendJson(res, 400, failure(400, 'invalid_session', '按会话设置配置时必须提供 sessionId。'));
+  }
+
+  let store;
+  try {
+    store = await getStore();
+  } catch (error) {
+    if (error instanceof HttpError) return sendJson(res, error.status, failure(error.status, error.code, error.message));
+    throw error;
+  }
+
+  try {
+    if (scope === 'global') {
+      if (body.inherit === true) {
+        return sendJson(res, 400, failure(400, 'invalid_scope', '只有会话配置可以恢复跟随全局。'));
+      }
+      validateFeaturePatchOrThrow(body.values);
+      await store.setGlobalFeatureConfig(body.values);
+    } else if (body.inherit === true) {
+      await store.resetSessionFeatureConfig(sessionId);
+    } else {
+      validateFeaturePatchOrThrow(body.values);
+      await store.setSessionFeatureConfig(sessionId, body.values);
+    }
+  } catch (error) {
+    if (error instanceof HttpError) return sendJson(res, error.status, failure(error.status, error.code, error.message));
+    if (error instanceof TypeError || error instanceof RangeError) {
+      return sendJson(res, 400, failure(400, 'invalid_config', '配置项包含无效值，请检查后重试。'));
+    }
+    throw error;
+  }
+  return sendConfigSnapshot(store, sessionId, res);
+}
+
+async function handleConfig(req, res, isAuthorized, getStore) {
+  if (!isAuthorized(req)) {
+    return sendJson(res, 403, failure(403, 'forbidden', '只允许来自 DSH 的已授权同源请求。'));
+  }
+  if (req.method === 'GET') return handleConfigGet(req, res, getStore);
+  if (req.method === 'PUT') return handleConfigPut(req, res, getStore);
+  res.setHeader?.('allow', 'GET, PUT');
+  return sendJson(res, 405, failure(405, 'method_not_allowed', '此接口支持 GET 或 PUT 请求。'));
+}
+
 function handleHealth(req, res, isAuthorized) {
   if (!allowedMethod(req, res, isAuthorized, 'GET')) return;
   return sendJson(res, 200, { ok: true, name: '@local/dsh-requirement-coach', version: VERSION });
@@ -684,6 +841,7 @@ export function apply(ctx) {
     { path: HISTORY_DELETE_PATH, method: 'POST', label: 'history delete', handler: (req, res) => handleHistoryDelete(req, res, isAuthorized, getStore) },
     { path: HISTORY_CLEAR_PATH, method: 'POST', label: 'history clear', handler: (req, res) => handleHistoryClear(req, res, isAuthorized, getStore) },
     { path: PREFERENCES_PATH, method: 'PUT', label: 'preferences', handler: (req, res) => handlePreferences(req, res, isAuthorized, getStore, ctx) },
+    { path: CONFIG_PATH, method: 'GET/PUT', label: 'config', handler: (req, res) => handleConfig(req, res, isAuthorized, getStore) },
   ];
 
   ctx.effect(() => {

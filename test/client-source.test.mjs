@@ -19,3 +19,22 @@ test('all visible translation keys used by t() exist in both dictionaries', () =
     assert.ok(enBlock.includes(`'${key}':`), `missing en key ${key}`);
   }
 });
+
+test('client exposes global/session config controls and question option/skip/ignore interactions', () => {
+  for (const token of [
+    'function ConfigPanel',
+    'askOnFirstPass',
+    'maxQuestions',
+    'requireClarity',
+    "t('config.scope.global')",
+    "t('config.scope.session')",
+    "role: 'switch'",
+    "onSkipQuestion",
+    "onPickOption",
+    "onIgnoreQuestions",
+    "ignoreQuestions: true",
+    'rc-options-list',
+  ]) {
+    assert.ok(source.includes(token), `missing client capability: ${token}`);
+  }
+});

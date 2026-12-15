@@ -100,6 +100,48 @@ window.__ModuleLoader__.load({
       'error.copyFailed': '复制失败，请手动选中提示词复制。',
       'notice.filled': '已填入输入框，请检查后发送。',
       'footer.tip': '提示词只会在你点击“填入输入框”后进入草稿，不会自动发送。',
+      'tabs.config': '配置',
+      'result.clarifyTitle': '还差一点信息，暂未生成提示词',
+      'result.clarifyHint': '请回答下面的问题后继续；也可以跳过单个问题，或一键忽略全部问题直接生成。',
+      'result.optionsLabel': '可选回答',
+      'result.optionsHint': '点选一个选项，或直接在下方输入自己的回答。',
+      'result.skipQuestion': '跳过此题',
+      'result.skippedQuestion': '已跳过（点击恢复）',
+      'result.ignoreAll': '一键忽略全部问题，直接生成',
+      'result.questionProgress': '已提问 {asked} / {max} 个问题',
+      'result.budgetRemaining': '还可追问 {remaining} 个',
+      'result.clarifyStage': '澄清阶段',
+      'action.continueClarify': '带入回答，继续梳理',
+      'action.continueSkip': '跳过已选问题，继续梳理',
+      'action.regenerateClarify': '继续梳理',
+      'config.title': '生成与提问配置',
+      'config.subtitle': '控制模型能否提问、问题选项、题量上限与生成提示词的时机。',
+      'config.scope.label': '配置范围',
+      'config.scope.global': '全局默认',
+      'config.scope.session': '当前会话',
+      'config.scope.noSession': '当前未识别到会话，仅显示全局配置。',
+      'config.scope.sessionInherited': '当前会话正在跟随全局默认。修改任一项后会创建会话覆盖。',
+      'config.scope.sessionOverride': '当前会话已使用独立覆盖配置。',
+      'config.inherit': '恢复跟随全局',
+      'config.saved': '配置已保存并立即生效。',
+      'config.saving': '正在保存…',
+      'config.loading': '正在读取配置…',
+      'config.loadError': '无法读取配置：{message}',
+      'config.saveError': '保存配置失败：{message}',
+      'config.askFirst.label': '首次整形允许提问',
+      'config.askFirst.desc': '关闭后，首次生成不会向用户提问，直接输出提示词和方案；未确认信息只列为假设。',
+      'config.maxQuestions.label': '最多提问问题数（累计）',
+      'config.maxQuestions.desc': '模型按需求复杂度在 0 到上限之间自动决定；简单需求可以一题不问。设为 0 表示完全不提问。',
+      'config.maxQuestions.unit': '{count} 个',
+      'config.requireClarity.label': '理解确认前不生成提示词',
+      'config.requireClarity.desc': '开启后，只要模型仍有疑问就只返回澄清问题，不生成提示词与方案；回答、跳过或一键忽略后再继续。',
+      'config.scopeNote': '全局默认作用于所有未设置会话覆盖的会话；会话覆盖只影响当前会话，保存后立即生效。',
+      'config.globalSummary': '全局默认：首次提问 {ask} · 最多 {max} 题 · 确认前不生成 {gate}',
+      'config.sessionSummary': '当前会话：{summary}',
+      'config.inheritedState': '跟随全局',
+      'config.overrideState': '会话覆盖中',
+      'common.on': '开',
+      'common.off': '关',
     };
 
     const EN = {
@@ -190,6 +232,48 @@ window.__ModuleLoader__.load({
       'error.copyFailed': 'Copy failed. Select the prompt and copy it manually.',
       'notice.filled': 'Inserted into the composer. Review before sending.',
       'footer.tip': 'The prompt enters your draft only after you click “Insert into composer”. It is never sent automatically.',
+      'tabs.config': 'Config',
+      'result.clarifyTitle': 'A few details are still unclear — no prompt yet',
+      'result.clarifyHint': 'Answer the questions below to continue, skip individual questions, or ignore them all and generate now.',
+      'result.optionsLabel': 'Suggested answers',
+      'result.optionsHint': 'Pick an option, or type your own answer below.',
+      'result.skipQuestion': 'Skip this question',
+      'result.skippedQuestion': 'Skipped (click to restore)',
+      'result.ignoreAll': 'Ignore all questions and generate now',
+      'result.questionProgress': '{asked} of {max} questions asked',
+      'result.budgetRemaining': '{remaining} remaining',
+      'result.clarifyStage': 'Clarification stage',
+      'action.continueClarify': 'Continue with answers',
+      'action.continueSkip': 'Continue with skipped questions',
+      'action.regenerateClarify': 'Continue shaping',
+      'config.title': 'Generation and questioning',
+      'config.subtitle': 'Control whether the model may ask, question options, question limits, and when a prompt is generated.',
+      'config.scope.label': 'Scope',
+      'config.scope.global': 'Global defaults',
+      'config.scope.session': 'This session',
+      'config.scope.noSession': 'No active session detected; showing global settings only.',
+      'config.scope.sessionInherited': 'This session follows the global defaults. Changing any value creates a session override.',
+      'config.scope.sessionOverride': 'This session uses its own overrides.',
+      'config.inherit': 'Follow global defaults again',
+      'config.saved': 'Settings saved and applied immediately.',
+      'config.saving': 'Saving…',
+      'config.loading': 'Loading settings…',
+      'config.loadError': 'Could not load settings: {message}',
+      'config.saveError': 'Could not save settings: {message}',
+      'config.askFirst.label': 'Allow questions on first pass',
+      'config.askFirst.desc': 'When off, the first pass asks no questions and directly produces the prompt and plan; unknowns stay as assumptions.',
+      'config.maxQuestions.label': 'Maximum questions (cumulative)',
+      'config.maxQuestions.desc': 'The model chooses 0 to this limit based on complexity; simple requests may ask nothing. 0 disables questions.',
+      'config.maxQuestions.unit': '{count}',
+      'config.requireClarity.label': 'No prompt until doubts are resolved',
+      'config.requireClarity.desc': 'When on, the model only returns questions while doubts remain and withholds the prompt and plan until they are answered, skipped, or ignored.',
+      'config.scopeNote': 'Global defaults apply to sessions without overrides; session overrides affect only that session and apply immediately.',
+      'config.globalSummary': 'Global: first-pass questions {ask} · max {max} · clarify gate {gate}',
+      'config.sessionSummary': 'This session: {summary}',
+      'config.inheritedState': 'Following global',
+      'config.overrideState': 'Session override active',
+      'common.on': 'On',
+      'common.off': 'Off',
     };
 
     const CSS = `
@@ -325,12 +409,57 @@ window.__ModuleLoader__.load({
 .rc-history-pane-list{max-height:calc(100dvh - 290px);overflow:auto;padding-right:2px;}
 .rc-history-pane-detail{min-width:0;padding:16px 18px;border:1px solid var(--dsw-alias-border-l1);border-radius:14px;background:var(--dsw-alias-bg-layer-1);max-height:calc(100dvh - 235px);overflow:auto;overscroll-behavior:contain;}
 .rc-page-foot{margin:2px 0 0;font-size:12px;line-height:1.55;color:var(--dsw-alias-label-tertiary);}
+.rc-config{display:flex;flex-direction:column;gap:12px;padding:14px 16px;border:1px solid var(--dsw-alias-border-l1);border-radius:12px;background:var(--dsw-alias-bg-layer-2);}
+.rc-config-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;}
+.rc-config-title{margin:0;font-size:14px;font-weight:600;line-height:1.5;}
+.rc-config-subtitle{margin:2px 0 0;font-size:12px;line-height:1.55;color:var(--dsw-alias-label-tertiary);}
+.rc-scope-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+.rc-scope-label{font-size:12.5px;font-weight:600;color:var(--dsw-alias-label-secondary);}
+.rc-scope-tabs{display:inline-flex;gap:4px;padding:3px;border:1px solid var(--dsw-alias-border-l1);border-radius:10px;background:var(--dsw-alias-bg-base);}
+.rc-scope-btn{height:27px;padding:0 12px;border:0;border-radius:7px;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;font-weight:500;cursor:pointer;white-space:nowrap;}
+.rc-scope-btn:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary);}
+.rc-scope-btn:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px;}
+.rc-scope-btn:disabled{opacity:.45;cursor:not-allowed;}
+.rc-scope-btn.rc-scope-active{background:var(--dsw-alias-button-ghost-active-fill);color:var(--dsw-alias-brand-primary);font-weight:600;}
+.rc-config-note{margin:0;font-size:12px;line-height:1.6;color:var(--dsw-alias-label-secondary);}
+.rc-config-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:11px 12px;border:1px solid var(--dsw-alias-border-l1);border-radius:10px;background:var(--dsw-alias-bg-base);}
+.rc-config-copy{min-width:0;flex:1;display:flex;flex-direction:column;gap:3px;}
+.rc-config-label{font-size:13px;font-weight:600;line-height:1.5;}
+.rc-config-desc{font-size:12px;line-height:1.55;color:var(--dsw-alias-label-tertiary);}
+.rc-config-number-wrap{display:flex;align-items:center;gap:8px;flex:none;}
+.rc-config-number{width:88px;}
+.rc-switch{position:relative;flex:none;width:40px;height:22px;padding:0;border:1px solid var(--dsw-alias-border-l2);border-radius:999px;background:var(--dsw-alias-bg-layer-1);cursor:pointer;}
+.rc-switch:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px;}
+.rc-switch:disabled{opacity:.55;cursor:not-allowed;}
+.rc-switch-thumb{position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:var(--dsw-alias-label-tertiary);transition:transform .12s ease,background-color .12s ease;}
+.rc-switch-on{background:var(--dsw-alias-brand-primary);border-color:var(--dsw-alias-brand-primary);}
+.rc-switch-on .rc-switch-thumb{transform:translateX(18px);background:var(--dsw-alias-bg-base);}
+.rc-config-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
+.rc-config-status{font-size:12px;line-height:1.5;color:var(--dsw-alias-label-tertiary);}
+.rc-config-error{font-size:12px;line-height:1.5;color:var(--dsw-alias-state-error-primary);}
+.rc-config-summary{margin:0;font-size:11.5px;line-height:1.55;color:var(--dsw-alias-label-tertiary);}
+.rc-gate-card{border-left:3px solid var(--dsw-alias-brand-primary);background:var(--dsw-alias-bg-base);}
+.rc-options{display:flex;flex-direction:column;gap:5px;}
+.rc-options-label{font-size:12px;font-weight:500;color:var(--dsw-alias-label-secondary);}
+.rc-options-list{display:flex;flex-wrap:wrap;gap:6px;}
+.rc-option{box-sizing:border-box;min-height:30px;padding:5px 11px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font:inherit;font-size:12.5px;line-height:1.4;text-align:left;cursor:pointer;white-space:normal;overflow-wrap:anywhere;}
+.rc-option:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover);}
+.rc-option:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px;}
+.rc-option:disabled{opacity:.55;cursor:not-allowed;}
+.rc-option.rc-option-selected{border-color:var(--dsw-alias-brand-primary);background:var(--dsw-alias-button-ghost-active-fill);color:var(--dsw-alias-brand-primary);font-weight:600;}
+.rc-options-hint{font-size:11.5px;line-height:1.5;color:var(--dsw-alias-label-tertiary);}
+.rc-option-chip{display:inline-flex;align-items:center;padding:2px 8px;border:1px solid var(--dsw-alias-border-l1);border-radius:999px;background:var(--dsw-alias-bg-base);font-size:12px;line-height:1.5;color:var(--dsw-alias-label-secondary);}
+.rc-question-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;}
+.rc-question-head .rc-question-title{min-width:0;flex:1;}
+.rc-question.rc-question-skipped{opacity:.72;}
+.rc-budget{margin:0;font-size:11.5px;line-height:1.55;color:var(--dsw-alias-label-tertiary);}
+.rc-question-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-top:10px;border-top:1px solid var(--dsw-alias-border-l1);}
 @media (max-width:860px){
   .rc-history-layout{grid-template-columns:minmax(0,1fr);}
   .rc-history-pane-list{max-height:300px;}
   .rc-history-pane-detail{max-height:none;}
 }
-@media (max-width:680px){
+  @media (max-width:680px){
   .rc-trigger{padding:0 7px;}
   .rc-trigger-label{display:none;}
   .rc-header{padding:14px 16px 12px;}
@@ -338,6 +467,8 @@ window.__ModuleLoader__.load({
   .rc-subtitle{display:none;}
   .rc-page{padding:18px 14px 36px;}
   .rc-header .rc-actions{flex-wrap:nowrap;}
+  .rc-config-row{align-items:flex-start;}
+  .rc-config-number-wrap{padding-top:2px;}
 }
 `;
 
@@ -477,6 +608,30 @@ window.__ModuleLoader__.load({
       await navigator.clipboard.writeText(value);
     }
 
+    let lastKnownSessionId = '';
+    const configListeners = new Set();
+    let configRevision = 0;
+    function notifyConfigChanged() {
+      configRevision += 1;
+      for (const listener of [...configListeners]) {
+        try {
+          listener();
+        } catch {
+          // A closed component cannot refresh.
+        }
+      }
+    }
+
+    function useConfigTick() {
+      const [, force] = React.useReducer((value) => value + 1, 0);
+      useEffect(() => {
+        const listener = () => force();
+        configListeners.add(listener);
+        return () => configListeners.delete(listener);
+      }, []);
+      return configRevision;
+    }
+
     const historyListeners = new Set();
     let historyRevision = 0;
     function notifyHistoryChanged() {
@@ -568,10 +723,256 @@ window.__ModuleLoader__.load({
       );
     }
 
+    function ConfigToggle(props) {
+      const { label, description, checked, onChange, disabled, idPrefix } = props;
+      const labelId = `${idPrefix}-label`;
+      const descId = `${idPrefix}-desc`;
+      return h(
+        'div',
+        { className: 'rc-config-row' },
+        h(
+          'div',
+          { className: 'rc-config-copy' },
+          h('div', { id: labelId, className: 'rc-config-label' }, label),
+          h('div', { id: descId, className: 'rc-config-desc' }, description),
+        ),
+        h('button', {
+          type: 'button',
+          role: 'switch',
+          className: `rc-switch${checked ? ' rc-switch-on' : ''}`,
+          'aria-checked': checked ? 'true' : 'false',
+          'aria-labelledby': labelId,
+          'aria-describedby': descId,
+          disabled,
+          onClick: () => onChange(!checked),
+        }, h('span', { className: 'rc-switch-thumb', 'aria-hidden': true })),
+      );
+    }
+
+    function ConfigPanel(props) {
+      const { t, sessionId } = props;
+      const tick = useConfigTick();
+      const hasSession = typeof sessionId === 'string' && sessionId.trim() !== '';
+      const [state, setState] = useState({ loading: true, error: '', global: null, session: null, effective: null });
+      const [scope, setScope] = useState('global');
+      const [saving, setSaving] = useState(false);
+      const [notice, setNotice] = useState('');
+      const [reloadNonce, setReloadNonce] = useState(0);
+      const requestRef = useRef(0);
+      const idPrefix = React.useId();
+
+      useEffect(() => {
+        const requestId = ++requestRef.current;
+        let alive = true;
+        setState((previous) => ({ ...previous, loading: previous.global === null, error: '' }));
+        const query = hasSession ? `?sessionId=${encodeURIComponent(sessionId)}` : '';
+        apiRequest(`config${query}`, { headers: { accept: 'application/json' } }).then((data) => {
+          if (!alive || requestId !== requestRef.current) return;
+          setState({
+            loading: false,
+            error: '',
+            global: data.global || {},
+            session: data.session || null,
+            effective: data.effective || {},
+          });
+        }).catch((failure) => {
+          if (!alive || requestId !== requestRef.current) return;
+          setState((previous) => ({
+            ...previous,
+            loading: false,
+            error: t('config.loadError', { message: failure && failure.message ? failure.message : String(failure) }),
+          }));
+        });
+        return () => { alive = false; };
+      }, [hasSession, sessionId, tick, reloadNonce]);
+
+      useEffect(() => {
+        if (!hasSession && scope === 'session') setScope('global');
+      }, [hasSession, scope]);
+
+      const current = state.global
+        ? (scope === 'session' && hasSession ? state.effective : state.global)
+        : null;
+      const savingOrLoading = saving || state.loading;
+
+      const save = async (next, inherit = false) => {
+        if ((!inherit && !current) || saving) return;
+        setSaving(true);
+        setNotice('');
+        try {
+          const body = inherit
+            ? { scope: 'session', sessionId, inherit: true }
+            : { scope, values: next };
+          if (hasSession) body.sessionId = sessionId;
+          const data = await apiRequest('config', {
+            method: 'PUT',
+            headers: JSON_HEADERS,
+            body: JSON.stringify(body),
+          });
+          setState({
+            loading: false,
+            error: '',
+            global: data.global || {},
+            session: data.session || null,
+            effective: data.effective || {},
+          });
+          notifyConfigChanged();
+          setNotice(t('config.saved'));
+        } catch (failure) {
+          setState((previous) => ({
+            ...previous,
+            error: t('config.saveError', { message: failure && failure.message ? failure.message : String(failure) }),
+          }));
+        } finally {
+          setSaving(false);
+        }
+      };
+
+      let content = null;
+      if (state.loading && !state.global) {
+        content = h(
+          'div',
+          { className: 'rc-status', role: 'status' },
+          h('span', { className: 'rc-spinner', 'aria-hidden': true }),
+          h('span', null, t('config.loading')),
+        );
+      } else if (!state.global) {
+        content = h(
+          'div',
+          { className: 'rc-status rc-error', role: 'alert' },
+          h('span', { className: 'rc-error-text' }, state.error || t('config.loadError', { message: '' })),
+          h('button', { type: 'button', className: 'rc-btn rc-btn-small', onClick: () => { setState({ loading: true, error: '', global: null, session: null, effective: null }); setNotice(''); setReloadNonce((value) => value + 1); } }, t('action.retry')),
+        );
+      } else if (current) {
+        const globalSummary = t('config.globalSummary', {
+          ask: state.global.askOnFirstPass ? t('common.on') : t('common.off'),
+          max: state.global.maxQuestions,
+          gate: state.global.requireClarity ? t('common.on') : t('common.off'),
+        });
+        const sessionSummary = state.session
+          ? t('config.sessionSummary', {
+            summary: `${state.session.askOnFirstPass ? t('common.on') : t('common.off')} · ${state.session.maxQuestions} · ${state.session.requireClarity ? t('common.on') : t('common.off')}`,
+          })
+          : null;
+        const scopeNote = !hasSession
+          ? t('config.scope.noSession')
+          : scope === 'session'
+            ? (state.session ? t('config.scope.sessionOverride') : t('config.scope.sessionInherited'))
+            : t('config.scopeNote');
+
+        content = h(
+          React.Fragment,
+          null,
+          state.error ? h('div', { className: 'rc-config-error', role: 'alert' }, state.error) : null,
+          h(
+            'div',
+            { className: 'rc-scope-row' },
+            h('span', { className: 'rc-scope-label' }, t('config.scope.label')),
+            h(
+              'div',
+              { className: 'rc-scope-tabs', role: 'group', 'aria-label': t('config.scope.label') },
+              h('button', {
+                type: 'button',
+                className: `rc-scope-btn${scope === 'global' ? ' rc-scope-active' : ''}`,
+                'aria-pressed': scope === 'global' ? 'true' : 'false',
+                disabled: savingOrLoading,
+                onClick: () => { setScope('global'); setNotice(''); },
+              }, t('config.scope.global')),
+              hasSession ? h('button', {
+                type: 'button',
+                className: `rc-scope-btn${scope === 'session' ? ' rc-scope-active' : ''}`,
+                'aria-pressed': scope === 'session' ? 'true' : 'false',
+                disabled: savingOrLoading,
+                onClick: () => { setScope('session'); setNotice(''); },
+              }, t('config.scope.session')) : null,
+            ),
+            hasSession && scope === 'session' && state.session
+              ? h('button', {
+                type: 'button',
+                className: 'rc-btn rc-btn-small',
+                disabled: savingOrLoading,
+                onClick: () => save(null, true),
+              }, t('config.inherit'))
+              : null,
+          ),
+          h('p', { className: 'rc-config-note' }, scopeNote),
+          h(ConfigToggle, {
+            idPrefix: `${idPrefix}-ask-first`,
+            label: t('config.askFirst.label'),
+            description: t('config.askFirst.desc'),
+            checked: current.askOnFirstPass === true,
+            disabled: savingOrLoading,
+            onChange: (value) => save({ ...current, askOnFirstPass: value }),
+          }),
+          h(
+            'div',
+            { className: 'rc-config-row' },
+            h(
+              'div',
+              { className: 'rc-config-copy' },
+              h('label', { id: `${idPrefix}-max-label`, className: 'rc-config-label', htmlFor: `${idPrefix}-max` }, t('config.maxQuestions.label')),
+              h('div', { id: `${idPrefix}-max-desc`, className: 'rc-config-desc' }, t('config.maxQuestions.desc')),
+            ),
+            h(
+              'div',
+              { className: 'rc-config-number-wrap' },
+              h(
+                'select',
+                {
+                  id: `${idPrefix}-max`,
+                  className: 'rc-select rc-config-number',
+                  value: String(current.maxQuestions ?? 3),
+                  disabled: savingOrLoading,
+                  'aria-describedby': `${idPrefix}-max-desc`,
+                  onChange: (event) => save({ ...current, maxQuestions: Number(event.target.value) }),
+                },
+                Array.from({ length: 10 }, (_, count) => h(
+                  'option',
+                  { key: count, value: String(count) },
+                  t('config.maxQuestions.unit', { count }),
+                )),
+              ),
+            ),
+          ),
+          h(ConfigToggle, {
+            idPrefix: `${idPrefix}-clarity`,
+            label: t('config.requireClarity.label'),
+            description: t('config.requireClarity.desc'),
+            checked: current.requireClarity === true,
+            disabled: savingOrLoading,
+            onChange: (value) => save({ ...current, requireClarity: value }),
+          }),
+          h('p', { className: 'rc-config-summary' }, sessionSummary ? `${globalSummary} · ${sessionSummary}` : globalSummary),
+        );
+      }
+
+      return h(
+        'section',
+        { className: 'rc-config', 'aria-label': t('config.title') },
+        h(
+          'div',
+          { className: 'rc-config-head' },
+          h(
+            'div',
+            null,
+            h('h3', { className: 'rc-config-title' }, t('config.title')),
+            h('p', { className: 'rc-config-subtitle' }, t('config.subtitle')),
+          ),
+          saving ? h('span', { className: 'rc-config-status', role: 'status' }, t('config.saving'))
+            : notice ? h('span', { className: 'rc-config-status', role: 'status' }, notice) : null,
+        ),
+        content,
+      );
+    }
+
     function ResultSections(props) {
-      const { t, result, mode, questions, answers, onAnswerChange, onCopy, copied, onFill, allowFill, idPrefix } = props;
+      const {
+        t, result, mode, questions, answers, onAnswerChange, onPickOption, onSkipQuestion, skipped,
+        onIgnoreQuestions, ignoreDisabled, onCopy, copied, onFill, allowFill, idPrefix,
+      } = props;
       const interactive = mode === 'live';
       const qs = Array.isArray(questions) ? questions : (Array.isArray(result.questions) ? result.questions : []);
+      const isReady = result.ready !== false;
       const sections = [];
 
       if (result.restatement || result.goal || (result.understood && result.understood.length > 0)) {
@@ -601,43 +1002,122 @@ window.__ModuleLoader__.load({
         ));
       }
 
+      if (!isReady) {
+        sections.push(h(
+          'div',
+          { key: 'gate', className: 'rc-card rc-gate-card', role: 'status' },
+          h('h3', null, t('result.clarifyTitle')),
+          h('p', { className: 'rc-p' }, t('result.clarifyHint')),
+        ));
+      }
+
       const questionChildren = [h('h3', { key: 'title' }, t('result.questions'))];
       if (qs.length > 0) {
         if (interactive) {
           questionChildren.push(h('p', { key: 'hint', className: 'rc-subhint' }, t('result.questionsHint')));
+          if (typeof result.askedCount === 'number' && typeof result.maxQuestions === 'number') {
+            const budgetText = t('result.questionProgress', { asked: result.askedCount, max: result.maxQuestions })
+              + (typeof result.remainingQuestions === 'number' && result.remainingQuestions > 0
+                ? ` · ${t('result.budgetRemaining', { remaining: result.remainingQuestions })}`
+                : '');
+            questionChildren.push(h('p', { key: 'budget', className: 'rc-budget' }, budgetText));
+          }
           qs.forEach((question, index) => {
+            const q = question && typeof question === 'object' ? question : { question: String(question || '') };
+            const options = Array.isArray(q.options) ? q.options.filter((option) => typeof option === 'string' && option) : [];
+            const answerValue = String(answers[index] || '');
+            const isSkipped = !!(skipped && skipped[index]);
+            const questionBody = [
+              h(
+                'div',
+                { key: 'head', className: 'rc-question-head' },
+                h('label', { className: 'rc-question-title', htmlFor: `${idPrefix}-q-${index}` }, `${index + 1}. ${q.question}`),
+                typeof onSkipQuestion === 'function'
+                  ? h('button', {
+                    type: 'button',
+                    className: `rc-btn rc-btn-small${isSkipped ? ' rc-skip-active' : ''}`,
+                    'aria-pressed': isSkipped ? 'true' : 'false',
+                    disabled: ignoreDisabled,
+                    onClick: () => onSkipQuestion(index),
+                  }, isSkipped ? t('result.skippedQuestion') : t('result.skipQuestion'))
+                  : null,
+              ),
+              q.why ? h('div', { key: 'why', className: 'rc-question-why' }, t('result.questionWhy', { why: q.why })) : null,
+            ];
+            if (options.length > 0) {
+              questionBody.push(h(
+                'div',
+                { key: 'options', className: 'rc-options' },
+                h('div', { className: 'rc-options-label' }, t('result.optionsLabel')),
+                h(
+                  'div',
+                  { className: 'rc-options-list' },
+                  options.map((option, optionIndex) => h('button', {
+                    key: optionIndex,
+                    type: 'button',
+                    className: `rc-option${answerValue === option ? ' rc-option-selected' : ''}`,
+                    'aria-pressed': answerValue === option ? 'true' : 'false',
+                    disabled: ignoreDisabled,
+                    onClick: () => onPickOption && onPickOption(index, option),
+                  }, option)),
+                ),
+                h('div', { className: 'rc-options-hint' }, t('result.optionsHint')),
+              ));
+            }
+            questionBody.push(h('textarea', {
+              key: 'answer',
+              id: `${idPrefix}-q-${index}`,
+              className: 'rc-textarea rc-answer',
+              value: answerValue,
+              maxLength: MAX_ANSWER,
+              disabled: ignoreDisabled,
+              placeholder: isSkipped ? t('result.skippedQuestion') : t('result.answerPlaceholder'),
+              'aria-label': t('result.answerAria', { index: index + 1 }),
+              onChange: (event) => onAnswerChange(index, event.target.value),
+            }));
             questionChildren.push(h(
               'div',
-              { key: `question-${index}`, className: 'rc-question' },
-              h('label', { className: 'rc-question-title', htmlFor: `${idPrefix}-q-${index}` }, `${index + 1}. ${question.question}`),
-              question.why ? h('div', { className: 'rc-question-why' }, t('result.questionWhy', { why: question.why })) : null,
-              h('textarea', {
-                id: `${idPrefix}-q-${index}`,
-                className: 'rc-textarea rc-answer',
-                value: answers[index] || '',
-                maxLength: MAX_ANSWER,
-                placeholder: t('result.answerPlaceholder'),
-                'aria-label': t('result.answerAria', { index: index + 1 }),
-                onChange: (event) => onAnswerChange(index, event.target.value),
-              }),
+              { key: `question-${index}`, className: `rc-question${isSkipped ? ' rc-question-skipped' : ''}` },
+              questionBody,
             ));
           });
+          if (typeof onIgnoreQuestions === 'function') {
+            questionChildren.push(h(
+              'div',
+              { key: 'ignore-row', className: 'rc-question-actions' },
+              h('button', {
+                type: 'button',
+                className: 'rc-btn rc-btn-small',
+                disabled: ignoreDisabled,
+                onClick: onIgnoreQuestions,
+              }, t('result.ignoreAll')),
+            ));
+          }
         } else {
           questionChildren.push(h(
             'ol',
             { key: 'list', className: 'rc-question-list' },
-            qs.map((question, index) => h(
-              'li',
-              { key: index },
-              h('div', { className: 'rc-question-title' }, question.question),
-              question.why ? h('div', { className: 'rc-question-why' }, t('result.questionWhy', { why: question.why })) : null,
-            )),
+            qs.map((question, index) => {
+              const q = question && typeof question === 'object' ? question : { question: String(question || '') };
+              const options = Array.isArray(q.options) ? q.options.filter((option) => typeof option === 'string' && option) : [];
+              return h(
+                'li',
+                { key: index },
+                h('div', { className: 'rc-question-title' }, q.question),
+                q.why ? h('div', { className: 'rc-question-why' }, t('result.questionWhy', { why: q.why })) : null,
+                options.length > 0
+                  ? h('div', { className: 'rc-options rc-options-readonly' }, options.map((option, optionIndex) => h('span', { key: optionIndex, className: 'rc-option-chip' }, option)))
+                  : null,
+              );
+            }),
           ));
         }
       } else {
         questionChildren.push(h('p', { key: 'clear', className: 'rc-ok' }, t('result.questionsClear')));
       }
       sections.push(h('div', { key: 'questions', className: 'rc-card' }, questionChildren));
+
+      if (!isReady) return h('div', { className: 'rc-result' }, sections);
 
       const promptButtons = [];
       if (typeof onCopy === 'function') {
@@ -655,7 +1135,7 @@ window.__ModuleLoader__.load({
           h('h3', null, t('result.prompt')),
           promptButtons.length > 0 ? h('div', { className: 'rc-actions rc-head-actions' }, promptButtons) : null,
         ),
-        h('pre', { className: 'rc-prompt', tabIndex: 0 }, result.prompt),
+        h('pre', { className: 'rc-prompt', tabIndex: 0 }, result.prompt || ''),
       ));
 
       const steps = Array.isArray(result.plan) ? result.plan : [];
@@ -802,6 +1282,7 @@ window.__ModuleLoader__.load({
       const [tab, setTab] = useState('generate');
       const [raw, setRaw] = useState('');
       const [answers, setAnswers] = useState({});
+      const [skipped, setSkipped] = useState({});
       const [status, setStatus] = useState('idle');
       const [result, setResult] = useState(null);
       const [error, setError] = useState('');
@@ -829,6 +1310,7 @@ window.__ModuleLoader__.load({
       const loading = status === 'loading';
       const questions = result && Array.isArray(result.questions) ? result.questions : [];
       const answered = questions.some((_, index) => String(answers[index] || '').trim() !== '');
+      const skippedAny = questions.some((_, index) => skipped[index] === true);
       const history = useHistoryList(open);
       const historyItems = history.items || [];
       const filteredHistory = filterHistory(historyItems, historyQuery);
@@ -847,6 +1329,10 @@ window.__ModuleLoader__.load({
         if (noticeTimer.current !== null) window.clearTimeout(noticeTimer.current);
         if (abortRef.current) abortRef.current.abort();
       }, []);
+
+      useEffect(() => {
+        if (typeof sessionId === 'string' && sessionId.trim()) lastKnownSessionId = sessionId.trim();
+      }, [sessionId]);
 
       useEffect(() => {
         if (!open) return undefined;
@@ -954,6 +1440,7 @@ window.__ModuleLoader__.load({
         if (resultRef.current || status === 'error' || status === 'success') {
           setResult(null);
           setAnswers({});
+          setSkipped({});
           setStatus('idle');
           setError('');
           setCopyKey('');
@@ -975,7 +1462,8 @@ window.__ModuleLoader__.load({
         }
       };
 
-      const generate = async () => {
+      const generate = async (options = {}) => {
+        const ignoreQuestions = !!(options && options.ignoreQuestions === true);
         const value = raw.trim();
         if (!value) {
           setError(t('error.empty'));
@@ -997,12 +1485,21 @@ window.__ModuleLoader__.load({
 
         const payload = { rawText: value };
         if (typeof sessionId === 'string' && sessionId) payload.sessionId = sessionId;
+        if (result && typeof result.askedCount === 'number') payload.askedSoFar = result.askedCount;
         const selectedModel = parseModelKey(modelKey);
         if (selectedModel) payload.selection = selectedModel;
         const clarifications = questions
-          .map((question, index) => ({ question: question.question, answer: String(answers[index] || '').trim() }))
+          .map((question, index) => ({
+            question: question.question,
+            answer: skipped[index] === true ? '' : String(answers[index] || '').trim(),
+          }))
           .filter((item) => item.answer !== '');
         if (clarifications.length > 0) payload.answers = clarifications;
+        const skippedQuestions = questions
+          .filter((_, index) => skipped[index] === true)
+          .map((question) => question.question);
+        if (skippedQuestions.length > 0) payload.skippedQuestions = skippedQuestions;
+        if (ignoreQuestions) payload.ignoreQuestions = true;
 
         try {
           const response = await fetch(apiUrl('refine'), {
@@ -1024,14 +1521,19 @@ window.__ModuleLoader__.load({
               : t('error.http', { status: response.status });
             throw new Error(reason);
           }
-          if (typeof data.result.prompt !== 'string' || !data.result.prompt.trim()) {
+          const ready = data.result.ready !== false;
+          if (ready && (typeof data.result.prompt !== 'string' || !data.result.prompt.trim())) {
+            throw new Error(t('error.invalidResponse'));
+          }
+          if (!ready && (!Array.isArray(data.result.questions) || data.result.questions.length === 0)) {
             throw new Error(t('error.invalidResponse'));
           }
           setResult(data.result);
           setAnswers({});
+          setSkipped({});
           setStatus('success');
           setError('');
-          notifyHistoryChanged();
+          if (ready) notifyHistoryChanged();
           if (data.saveWarning) showToast(String(data.saveWarning));
         } catch (failure) {
           if (controller.signal.aborted || (failure && failure.name === 'AbortError')) return;
@@ -1044,6 +1546,40 @@ window.__ModuleLoader__.load({
 
       const onAnswerChange = (index, value) => {
         setAnswers((previous) => ({ ...previous, [index]: value.slice(0, MAX_ANSWER) }));
+        setSkipped((previous) => {
+          if (!previous[index]) return previous;
+          const next = { ...previous };
+          delete next[index];
+          return next;
+        });
+      };
+
+      const onPickOption = (index, option) => {
+        setAnswers((previous) => ({ ...previous, [index]: String(option).slice(0, MAX_ANSWER) }));
+        setSkipped((previous) => {
+          if (!previous[index]) return previous;
+          const next = { ...previous };
+          delete next[index];
+          return next;
+        });
+      };
+
+      const onSkipQuestion = (index) => {
+        const wasSkipped = skipped[index] === true;
+        setSkipped((previous) => {
+          const next = { ...previous };
+          if (wasSkipped) delete next[index];
+          else next[index] = true;
+          return next;
+        });
+        if (!wasSkipped) {
+          setAnswers((previous) => {
+            if (!Object.prototype.hasOwnProperty.call(previous, index)) return previous;
+            const next = { ...previous };
+            delete next[index];
+            return next;
+          });
+        }
       };
 
       const copyValue = async (value, key) => {
@@ -1146,6 +1682,13 @@ window.__ModuleLoader__.load({
           className: `rc-tab${tab === 'history' ? ' rc-tab-active' : ''}`,
           onClick: () => { setTab('history'); setCopyKey(''); },
         }, t('tabs.history'), history.loaded ? h('span', { className: 'rc-tab-badge' }, t('history.countBadge', { count: historyItems.length })) : null),
+        h('button', {
+          type: 'button',
+          role: 'tab',
+          'aria-selected': tab === 'config' ? 'true' : 'false',
+          className: `rc-tab${tab === 'config' ? ' rc-tab-active' : ''}`,
+          onClick: () => { setTab('config'); setCopyKey(''); },
+        }, t('tabs.config')),
       );
 
       let dialog = null;
@@ -1222,14 +1765,16 @@ window.__ModuleLoader__.load({
               { className: 'rc-actions' },
               h(
                 'button',
-                { type: 'button', className: 'rc-btn rc-btn-primary', disabled: loading, onClick: generate },
+                { type: 'button', className: 'rc-btn rc-btn-primary', disabled: loading, onClick: () => generate() },
                 loading
                   ? t('action.generating')
-                  : answered
-                    ? t('action.generateWithAnswers')
-                    : result
-                      ? t('action.generateAgain')
-                      : t('action.generate'),
+                  : result && result.ready === false
+                    ? (answered ? t('action.continueClarify') : skippedAny ? t('action.continueSkip') : t('action.regenerateClarify'))
+                    : answered
+                      ? t('action.generateWithAnswers')
+                      : result
+                        ? t('action.generateAgain')
+                        : t('action.generate'),
               ),
             ),
           ));
@@ -1237,7 +1782,7 @@ window.__ModuleLoader__.load({
           if (error) {
             const errorChildren = [h('span', { key: 'text', className: 'rc-error-text' }, error)];
             if (!loading) {
-              errorChildren.push(h('button', { key: 'retry', type: 'button', className: 'rc-btn rc-btn-small', onClick: generate }, t('action.retry')));
+              errorChildren.push(h('button', { key: 'retry', type: 'button', className: 'rc-btn rc-btn-small', onClick: () => generate() }, t('action.retry')));
             }
             bodyChildren.push(h('div', { key: 'error', className: 'rc-status rc-error', role: 'alert' }, errorChildren));
           }
@@ -1267,6 +1812,11 @@ window.__ModuleLoader__.load({
                 questions,
                 answers,
                 onAnswerChange,
+                onPickOption,
+                onSkipQuestion,
+                skipped,
+                onIgnoreQuestions: () => generate({ ignoreQuestions: true }),
+                ignoreDisabled: loading,
                 idPrefix: titleId,
                 onCopy: () => copyValue(result.prompt, 'live'),
                 copied: copyKey === 'live',
@@ -1276,7 +1826,7 @@ window.__ModuleLoader__.load({
             ));
           }
           bodyChildren.push(h('p', { key: 'footer-tip', className: 'rc-footer-note' }, t('footer.tip')));
-        } else {
+        } else if (tab === 'history') {
           // History tab inside the dialog.
           let historyContent = null;
           if (selectedHistory && selectedHistory.result) {
@@ -1382,6 +1932,9 @@ window.__ModuleLoader__.load({
             );
           }
           bodyChildren.push(h('div', { key: 'history', className: 'rc-history-detail' }, historyContent));
+        } else {
+          bodyChildren.push(h('div', { key: 'config', className: 'rc-history-detail' }, h(ConfigPanel, { t, sessionId })));
+          bodyChildren.push(h('p', { key: 'config-tip', className: 'rc-footer-note' }, t('config.scopeNote')));
         }
 
         const dialogNode = h(
@@ -1668,6 +2221,7 @@ window.__ModuleLoader__.load({
               ),
               h('div', { className: 'rc-actions rc-head-actions' }, headerActions),
             ),
+            h(ConfigPanel, { t, sessionId: lastKnownSessionId }),
             content,
             h('p', { className: 'rc-page-foot' }, t('page.footNote')),
           ),

@@ -2,22 +2,81 @@ export const STORE_DOMAIN_NAME = 'requirement_coach';
 export const STORE_VERSION = 1;
 export const HISTORY_TABLE = 'history';
 export const MAX_HISTORY_ITEMS = 100;
+export const MAX_QUESTIONS_LIMIT = 9;
+
+export const DEFAULT_FEATURE_CONFIG = Object.freeze({
+  askOnFirstPass: true,
+  maxQuestions: 3,
+  requireClarity: false,
+});
 
 function isPlainObject(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
+function normalizeSessionId(value) {
+  if (typeof value !== 'string') throw new TypeError('requirement_coach: sessionId must be a string');
+  const id = value.trim();
+  if (!id || id.length > 200) throw new TypeError('requirement_coach: sessionId must be 1-200 characters');
+  return id;
+}
+
+/** Validate whichever feature fields are present; absent fields are inherited from `fallback`. */
+export function parseFeatureConfig(value, fallback = DEFAULT_FEATURE_CONFIG) {
+  if (!isPlainObject(value)) throw new TypeError('requirement_coach: feature config must be an object');
+  const config = { ...fallback };
+  if (Object.prototype.hasOwnProperty.call(value, 'askOnFirstPass')) {
+    if (typeof value.askOnFirstPass !== 'boolean') throw new TypeError('requirement_coach: askOnFirstPass must be a boolean');
+    config.askOnFirstPass = value.askOnFirstPass;
+  }
+  if (Object.prototype.hasOwnProperty.call(value, 'requireClarity')) {
+    if (typeof value.requireClarity !== 'boolean') throw new TypeError('requirement_coach: requireClarity must be a boolean');
+    config.requireClarity = value.requireClarity;
+  }
+  if (Object.prototype.hasOwnProperty.call(value, 'maxQuestions')) {
+    if (!Number.isInteger(value.maxQuestions) || value.maxQuestions < 0 || value.maxQuestions > MAX_QUESTIONS_LIMIT) {
+      throw new RangeError(`requirement_coach: maxQuestions must be an integer from 0 to ${MAX_QUESTIONS_LIMIT}`);
+    }
+    config.maxQuestions = value.maxQuestions;
+  }
+  return config;
+}
+
+export function mergeFeatureConfig(globalConfig, sessionOverride) {
+  const base = parseFeatureConfig(globalConfig ?? {}, DEFAULT_FEATURE_CONFIG);
+  if (!isPlainObject(sessionOverride)) return base;
+  return parseFeatureConfig(sessionOverride, base);
+}
+
 export function parseGlobalState(value) {
   if (!isPlainObject(value)) throw new TypeError('requirement_coach: global state must be an object');
+
   const preferred = value.preferredModel;
-  if (preferred === null || preferred === undefined) return { preferredModel: null };
-  if (!isPlainObject(preferred) || typeof preferred.provider !== 'string' || typeof preferred.model !== 'string') {
-    throw new TypeError('requirement_coach: preferredModel must be null or {provider, model}');
+  let preferredModel = null;
+  if (preferred !== null && preferred !== undefined) {
+    if (!isPlainObject(preferred) || typeof preferred.provider !== 'string' || typeof preferred.model !== 'string') {
+      throw new TypeError('requirement_coach: preferredModel must be null or {provider, model}');
+    }
+    const provider = preferred.provider.trim();
+    const model = preferred.model.trim();
+    if (!provider || !model) throw new TypeError('requirement_coach: preferredModel provider/model must not be empty');
+    preferredModel = { provider, model };
   }
-  const provider = preferred.provider.trim();
-  const model = preferred.model.trim();
-  if (!provider || !model) throw new TypeError('requirement_coach: preferredModel provider/model must not be empty');
-  return { preferredModel: { provider, model } };
+
+  const featureDefaults = value.featureDefaults === undefined
+    ? { ...DEFAULT_FEATURE_CONFIG }
+    : parseFeatureConfig(value.featureDefaults, DEFAULT_FEATURE_CONFIG);
+
+  const rawSessions = value.sessionFeatures === undefined ? {} : value.sessionFeatures;
+  if (!isPlainObject(rawSessions)) throw new TypeError('requirement_coach: sessionFeatures must be an object');
+  const sessionFeatures = {};
+  for (const [rawId, rawConfig] of Object.entries(rawSessions)) {
+    if (!isPlainObject(rawConfig)) throw new TypeError('requirement_coach: session feature override must be an object');
+    const id = normalizeSessionId(rawId);
+    sessionFeatures[id] = parseFeatureConfig(rawConfig, DEFAULT_FEATURE_CONFIG);
+  }
+
+  return { preferredModel, featureDefaults, sessionFeatures };
 }
 
 function makeSchema(parse) {
@@ -60,7 +119,11 @@ export const DOMAIN_SPEC = {
   },
   global: {
     schema: globalStateSchema,
-    initial: { preferredModel: null },
+    initial: {
+      preferredModel: null,
+      featureDefaults: { ...DEFAULT_FEATURE_CONFIG },
+      sessionFeatures: {},
+    },
   },
 };
 
@@ -102,10 +165,49 @@ export class CoachStore {
     if (normalized !== null && (!normalized.provider || !normalized.model)) {
       throw new TypeError('preferredModel requires provider and model');
     }
-    const state = { preferredModel: normalized };
-    parseGlobalState(state);
-    await this.domain.global.set(state);
-    return state;
+    const current = this.getPreferences();
+    const next = parseGlobalState({ ...current, preferredModel: normalized });
+    await this.domain.global.set(next);
+    return { preferredModel: next.preferredModel };
+  }
+
+  getFeatureConfig(sessionId) {
+    const current = this.getPreferences();
+    const id = typeof sessionId === 'string' && sessionId.trim() ? sessionId.trim() : null;
+    const session = id ? current.sessionFeatures[id] ?? null : null;
+    return { global: current.featureDefaults, session, effective: mergeFeatureConfig(current.featureDefaults, session) };
+  }
+
+  async setGlobalFeatureConfig(patch) {
+    const current = this.getPreferences();
+    const nextDefaults = parseFeatureConfig(patch, current.featureDefaults);
+    const next = parseGlobalState({ ...current, featureDefaults: nextDefaults });
+    await this.domain.global.set(next);
+    return next.featureDefaults;
+  }
+
+  async setSessionFeatureConfig(sessionId, patch) {
+    const id = normalizeSessionId(sessionId);
+    const current = this.getPreferences();
+    const inherited = mergeFeatureConfig(current.featureDefaults, current.sessionFeatures[id] ?? null);
+    const merged = parseFeatureConfig(patch, inherited);
+    const next = parseGlobalState({
+      ...current,
+      sessionFeatures: { ...current.sessionFeatures, [id]: merged },
+    });
+    await this.domain.global.set(next);
+    return merged;
+  }
+
+  async resetSessionFeatureConfig(sessionId) {
+    const id = normalizeSessionId(sessionId);
+    const current = this.getPreferences();
+    if (!Object.prototype.hasOwnProperty.call(current.sessionFeatures, id)) return false;
+    const sessionFeatures = { ...current.sessionFeatures };
+    delete sessionFeatures[id];
+    const next = parseGlobalState({ ...current, sessionFeatures });
+    await this.domain.global.set(next);
+    return true;
   }
 
   listHistory() {

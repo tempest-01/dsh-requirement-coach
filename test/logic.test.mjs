@@ -65,14 +65,15 @@ test('normalizeResult fills optional aliases, bounds arrays and drops empty ques
     ],
     acceptanceCriteria: ['周报包含本周汇总', '数据与源表一致'],
   };
-  const result = normalizeResult(raw, '原始需求', 'deepseek-test');
+  const result = normalizeResult(raw, '原始需求', 'deepseek-test', { maxQuestions: 3 });
   assert.equal(result.title, '销售周报自动化');
   assert.equal(result.goal, '每周自动整理销售数据。');
   assert.deepEqual(result.understood, ['每周一次', '输出周报']);
   assert.deepEqual(result.assumptions, ['用户使用企业微信']);
-  assert.equal(result.questions.length, MAX_QUESTIONS);
-  assert.deepEqual(result.questions[1], { question: '发送给谁？', why: '决定权限与格式' });
-  assert.deepEqual(result.questions[2], { question: '是否需要图表？', why: '影响交付物' });
+  assert.equal(result.questions.length, 3);
+  assert.deepEqual(result.questions[1], { question: '发送给谁？', why: '决定权限与格式', options: [] });
+  assert.deepEqual(result.questions[2], { question: '是否需要图表？', why: '影响交付物', options: [] });
+  assert.equal(result.ready, true);
   assert.match(result.prompt, /你是一名数据分析师/);
   assert.deepEqual(result.plan, [
     { title: '确认数据源', detail: '' },
@@ -81,6 +82,108 @@ test('normalizeResult fills optional aliases, bounds arrays and drops empty ques
   ]);
   assert.deepEqual(result.acceptance, ['周报包含本周汇总', '数据与源表一致']);
   assert.equal(result.model, 'deepseek-test');
+});
+
+test('buildUserPrompt injects dynamic question budget, complexity, options and screen rules', () => {
+  const clarify = buildUserPrompt('原始需求', [], {
+    allowQuestions: true,
+    remainingQuestions: 2,
+    requireClarity: true,
+    skippedQuestions: ['是否要自动发送？'],
+  });
+  assert.match(clarify, /本轮最多可提出 2 个问题/);
+  assert.match(clarify, /按需求复杂度自动决定/);
+  assert.match(clarify, /options 候选选项/);
+  assert.match(clarify, /理解确认前不生成提示词/);
+  assert.match(clarify, /不要重复提问/);
+  assert.match(clarify, /是否要自动发送/);
+
+  const noQuestions = buildUserPrompt('原始需求', [], { allowQuestions: false });
+  assert.match(noQuestions, /本轮允许提问 0 个，questions 必须为空数组/);
+  assert.doesNotMatch(noQuestions, /最多可提出/);
+
+  const ignore = buildUserPrompt('原始需求', [], { allowQuestions: false, ignoreQuestions: true, skippedQuestions: ['旧问题'] });
+  assert.match(ignore, /一键忽略当前全部问题/);
+  assert.doesNotMatch(ignore, /用户已明确跳过/);
+});
+
+test('normalizeResult keeps suggested options, drops invalid/duplicate/extra options', () => {
+  const raw = {
+    prompt: '最终提示词',
+    questions: [
+      {
+        question: '发送到哪里？',
+        why: '决定通知方式',
+        options: ['企业微信群', '企业微信群', ' 钉钉群 ', '', 42, '飞书群', '邮件', '第五个会被截掉'],
+      },
+      { question: '开放题', options: 'not-an-array' },
+      '字符串问题',
+    ],
+  };
+  const result = normalizeResult(raw, '原始需求', 'm');
+  assert.deepEqual(result.questions[0].options, ['企业微信群', '钉钉群', '飞书群', '邮件']);
+  assert.deepEqual(result.questions[1].options, []);
+  assert.deepEqual(result.questions[2], { question: '字符串问题', why: '', options: [] });
+});
+
+test('clarify gate withholds prompt while questions remain, accepts question-only output', () => {
+  const raw = {
+    restatement: '先确认平台',
+    assumptions: ['可能使用在线表格'],
+    questions: [{ question: '使用哪个平台？', options: ['企业微信', '钉钉'] }],
+    prompt: '即使模型给了提示词也必须被扣留',
+    plan: [{ title: '不应出现', detail: '不应出现' }],
+    acceptance: ['不应出现'],
+  };
+  const gated = normalizeResult(raw, '原始需求', 'm', {
+    allowQuestions: true,
+    requireClarity: true,
+    maxQuestions: 3,
+  });
+  assert.equal(gated.ready, false);
+  assert.equal(gated.prompt, '');
+  assert.deepEqual(gated.plan, []);
+  assert.deepEqual(gated.acceptance, []);
+  assert.equal(gated.questions.length, 1);
+  assert.deepEqual(gated.questions[0].options, ['企业微信', '钉钉']);
+
+  const questionOnly = normalizeResult({
+    questions: [{ question: '交付格式？', options: ['Markdown', 'Word'] }],
+  }, '原始需求', 'm', { allowQuestions: true, requireClarity: true, maxQuestions: 3 });
+  assert.equal(questionOnly.ready, false);
+  assert.equal(questionOnly.prompt, '');
+
+  const ready = normalizeResult({ prompt: '最终提示词', questions: [] }, '原始需求', 'm', {
+    allowQuestions: true,
+    requireClarity: true,
+    maxQuestions: 3,
+  });
+  assert.equal(ready.ready, true);
+  assert.equal(ready.prompt, '最终提示词');
+});
+
+test('disabled questions force an empty list and prompt is required unless gated', () => {
+  const raw = {
+    prompt: '直接生成的提示词',
+    questions: [{ question: '不应显示的问题', options: ['A'] }],
+  };
+  const disabled = normalizeResult(raw, '原始需求', 'm', {
+    allowQuestions: false,
+    requireClarity: true,
+    maxQuestions: 3,
+  });
+  assert.equal(disabled.ready, true);
+  assert.deepEqual(disabled.questions, []);
+  assert.equal(disabled.prompt, '直接生成的提示词');
+
+  assert.equal(normalizeResult({ questions: [{ question: '仍然有疑问？' }] }, '原始需求', 'm', {
+    allowQuestions: false,
+    requireClarity: true,
+  }), null);
+  assert.equal(normalizeResult({ prompt: '', questions: [] }, '原始需求', 'm', {
+    allowQuestions: true,
+    requireClarity: true,
+  }), null);
 });
 
 test('normalizeResult gives a readable fallback title and passes goal through when restatement is absent', () => {

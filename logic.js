@@ -1,20 +1,23 @@
 export const API_PATH = '/api/dsh-requirement-coach/refine';
 export const MAX_INPUT_CHARS = 6000;
 export const MAX_ANSWER_CHARS = 1000;
-export const MAX_QUESTIONS = 3;
+export const MAX_QUESTIONS = 9;
 
 export const SYSTEM_PROMPT = `你是资深需求分析师兼提示词工程师。你的任务是把用户口语化、零散、可能不完整的原始需求，整理成清晰的需求理解、可直接发送给大模型的提示词，以及一份可执行方案。
 
 请严格遵守以下规则：
 1. 不编造：只有用户原始需求或补充回答中明确出现的信息，才能写入 restatement、goal、understood 和 prompt 的“已确认信息”。你推断出的角色、预算、技术栈、截止时间、数据源、人数、文件路径等，必须放入 assumptions 或 questions，绝不能写成既定事实。
 2. 不改需求：保持用户的目标、范围、对象、语气与已有约束；不要擅自扩大、缩小或替换目标。可以在 assumptions 或方案中提示风险，但不要替用户做未经确认的重大决定。
-3. 关键澄清：questions 只问真正影响方向或交付物的关键歧义，最多 ${MAX_QUESTIONS} 个，每个问题附 why 说明它为什么影响方案。不要问能靠常识推断或执行时再解决的琐碎问题。信息已经足够时，questions 返回空数组。
-4. 提示词质量：prompt 必须是给另一个大模型直接使用的任务提示词，使用与用户原始需求相同的语言。根据需求选用合适的小标题分段，例如：角色、目标、背景与已知信息、任务范围、约束与偏好、交付物与格式、执行步骤、验收标准；只保留与当前需求相关的段落，不要机械凑模板。
-5. 不确定项透明：prompt 中把信息分为“已确认信息”和“假设（需确认）”；尚未回答的关键问题写入“待确认信息”，并明确指示目标模型先向用户确认这些事项，不要擅自假设。若补充回答已经覆盖了某个问题，就把它当作已确认信息，不要重复提问。
-6. prompt 应具体、无歧义、可执行，避免空泛形容词；不要提及“根据原始需求整理”等元话术，不要包含本说明，不要输出 JSON 以外的任何文字。
-7. plan 面向用户，给出 3 到 6 步行动方案。每步包含简洁的 title 和说明“做什么、产出什么”的 detail；如果方案依赖尚未确认的问题，要在相应步骤中说明先确认什么。
-8. acceptance 给出 3 到 5 条可观察、可验证的完成标准，避免“质量好”“体验佳”这类无法验收的表述。
-9. 把用户补充回答视为已确认信息，并据此更新 restatement、understood、assumptions、questions、prompt、plan 和 acceptance。
+3. 关键澄清与自动控题：questions 只问真正影响方向或交付物的关键歧义，每个问题附 why 说明它为什么影响方案。不要问能靠常识推断或执行时再解决的琐碎问题。问题数量由用户消息末尾的“本次运行约束”给出，你必须按需求复杂度自行控制，不是越多越好；信息已经足够或本轮被禁止提问时，questions 返回空数组。
+4. 问题选项：每个问题都提供 options 字段（字符串数组）。能列出常见回答时给出 2 到 4 个简洁、互斥、可直接选择的选项；开放性问题用空数组。选项只是候选，界面会始终保留用户自行填写的输入，不要假设用户只能从选项中选择。
+5. 跳过与忽略：用户已跳过的问题、已回答的问题不要重复提问，未确认的内容写入 assumptions。用户一键忽略全部问题时不得再提问，直接把未确认项列为假设并生成完整提示词与方案。
+6. 提示词质量：prompt 必须是给另一个大模型直接使用的任务提示词，使用与用户原始需求相同的语言。根据需求选用合适的小标题分段，例如：角色、目标、背景与已知信息、任务范围、约束与偏好、交付物与格式、执行步骤、验收标准；只保留与当前需求相关的段落，不要机械凑模板。
+7. 不确定项透明：prompt 中把信息分为“已确认信息”和“假设（需确认）”；尚未回答的关键问题写入“待确认信息”，并明确指示目标模型先向用户确认这些事项，不要擅自假设。若补充回答已经覆盖了某个问题，就把它当作已确认信息，不要重复提问。
+8. prompt 应具体、无歧义、可执行，避免空泛形容词；不要提及“根据原始需求整理”等元话术，不要包含本说明，不要输出 JSON 以外的任何文字。
+9. plan 面向用户，给出 3 到 6 步行动方案。每步包含简洁的 title 和说明“做什么、产出什么”的 detail；如果方案依赖尚未确认的问题，要在相应步骤中说明先确认什么。
+10. acceptance 给出 3 到 5 条可观察、可验证的完成标准，避免“质量好”“体验佳”这类无法验收的表述。
+11. 把用户补充回答视为已确认信息，并据此更新 restatement、understood、assumptions、questions、prompt、plan 和 acceptance。
+12. 当“本次运行约束”要求“理解确认前不生成提示词”时：只要 questions 非空，prompt 必须为空字符串，plan 和 acceptance 必须为空数组；只有 questions 为空数组时才输出完整 prompt、plan 与 acceptance。
 
 只返回一个合法 JSON 对象，严格遵守以下键名与类型，不要使用 Markdown 代码块，不要添加注释或额外文字：
 {
@@ -24,9 +27,9 @@ export const SYSTEM_PROMPT = `你是资深需求分析师兼提示词工程师�
   "understood": ["用户已明确说出的要点"],
   "assumptions": ["为了让需求可执行而做的推断，尚未经用户确认"],
   "questions": [
-    { "question": "关键澄清问题", "why": "为什么这个问题会影响方向或方案" }
+    { "question": "关键澄清问题", "why": "为什么这个问题会影响方向或方案", "options": ["选项一", "选项二"] }
   ],
-  "prompt": "可直接发送给大模型的结构化提示词，用换行符分段",
+  "prompt": "可直接发送给大模型的结构化提示词，用换行符分段；澄清门控阶段提问时可留空字符串",
   "plan": [
     { "title": "步骤标题", "detail": "具体做什么，以及能得到什么产出" }
   ],
@@ -50,9 +53,42 @@ function toStringList(value, limit) {
   return value.map((item) => (typeof item === 'string' ? cleanItem(item) : '')).filter(Boolean).slice(0, limit);
 }
 
-export function buildUserPrompt(rawText, answers = []) {
+function buildControlSection(control = {}) {
+  const allowQuestions = control.allowQuestions !== false;
+  const remaining = Number.isInteger(control.remainingQuestions)
+    ? Math.max(0, control.remainingQuestions)
+    : MAX_QUESTIONS;
+  const requireClarity = control.requireClarity === true;
+  const ignoreQuestions = control.ignoreQuestions === true;
+  const skipped = Array.isArray(control.skippedQuestions)
+    ? control.skippedQuestions.map(text).filter(Boolean).slice(0, 12)
+    : [];
+
+  const lines = ['【本次运行约束（必须遵守，优先级高于系统提示中的一般规则）】'];
+  if (ignoreQuestions) {
+    lines.push('- 用户已选择一键忽略当前全部问题：本轮禁止再提出任何问题，questions 必须为空数组 []。把所有未确认信息列入 assumptions，并直接生成完整 prompt、plan 与 acceptance。');
+  } else if (!allowQuestions) {
+    lines.push('- 提问预算：本轮允许提问 0 个，questions 必须为空数组 []。把所有未确认信息列入 assumptions 或 prompt 的“假设（需确认）”，并直接生成完整 prompt、plan 与 acceptance。');
+  } else {
+    lines.push(`- 提问预算：本轮最多可提出 ${remaining} 个问题。请按需求复杂度自动决定 0 到 ${remaining} 个：简单清晰时直接 0 个，一般歧义 1 到 2 个，复杂或高影响决策才接近上限；每个问题尽量给出 2 到 4 个 options 候选选项（开放题可为空数组 []），但用户仍可自定义回答。`);
+  }
+  if (!ignoreQuestions && requireClarity && allowQuestions) {
+    lines.push('- 用户开启了“理解确认前不生成提示词”：如果本轮还存在需要用户回答的关键问题（questions 非空），则只返回澄清问题，prompt 必须为空字符串，plan 与 acceptance 必须为空数组；只有 questions 为空数组时，才生成完整 prompt、plan 与 acceptance。');
+  } else if (!ignoreQuestions) {
+    lines.push('- 本轮直接输出完整 prompt、plan 与 acceptance；questions 仅作为可选的后续补充问题。');
+  }
+  if (!ignoreQuestions && skipped.length > 0) {
+    lines.push('- 用户已明确跳过以下当前问题，不要重复提问，将其视为未确认并写入 assumptions：');
+    skipped.forEach((question, index) => lines.push(`  ${index + 1}. ${question}`));
+  }
+  return lines.join('\n');
+}
+
+export function buildUserPrompt(rawText, answers = [], control = {}) {
   const sections = [
     '请按系统要求整理下面的原始需求，并只返回一个 JSON 对象。',
+    '',
+    buildControlSection(control),
     '',
     '【用户的原始需求】',
     rawText,
@@ -107,8 +143,14 @@ export function extractJsonObject(rawOutput) {
   return null;
 }
 
-export function normalizeResult(raw, rawText, model = '') {
+export function normalizeResult(raw, rawText, model = '', options = {}) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const allowQuestions = options.allowQuestions !== false;
+  const requireClarity = options.requireClarity === true;
+  const maxQuestions = Number.isInteger(options.maxQuestions)
+    ? Math.max(0, Math.min(MAX_QUESTIONS, options.maxQuestions))
+    : MAX_QUESTIONS;
+
   const get = (key, ...aliases) => {
     for (const name of [key, ...aliases]) {
       if (typeof raw[name] === 'string' && raw[name].trim()) return raw[name].trim();
@@ -117,46 +159,60 @@ export function normalizeResult(raw, rawText, model = '') {
   };
 
   const prompt = get('prompt', 'structuredPrompt', 'structured_prompt');
-  if (!prompt) return null;
-
   const title = get('title', 'topic') || rawText.replace(/\s+/g, ' ').trim().slice(0, 20) || '需求整理';
   const restatement = get('restatement', 'summary', 'understanding');
   const goal = get('goal', 'objective') || restatement;
   const understood = toStringList(raw.understood ?? raw.keyPoints ?? raw.confirmed, 8);
   const assumptions = toStringList(raw.assumptions, 6);
 
-  const rawQuestions = Array.isArray(raw.questions) ? raw.questions : [];
+  const rawQuestions = allowQuestions && maxQuestions > 0 && Array.isArray(raw.questions) ? raw.questions : [];
   const questions = [];
   for (const item of rawQuestions) {
-    if (questions.length >= MAX_QUESTIONS) break;
+    if (questions.length >= maxQuestions) break;
     if (typeof item === 'string') {
       const question = cleanItem(item);
-      if (question) questions.push({ question, why: '' });
+      if (question) questions.push({ question, why: '', options: [] });
       continue;
     }
     if (!item || typeof item !== 'object') continue;
     const question = text(item.question) || text(item.q) || text(item.text);
     if (!question) continue;
-    questions.push({ question, why: text(item.why) || text(item.reason) || '' });
+    const rawOptions = Array.isArray(item.options) ? item.options : Array.isArray(item.choices) ? item.choices : [];
+    const seen = new Set();
+    const optionList = [];
+    for (const rawOption of rawOptions) {
+      if (typeof rawOption !== 'string') continue;
+      const option = cleanItem(rawOption).slice(0, 160);
+      if (!option || seen.has(option)) continue;
+      seen.add(option);
+      optionList.push(option);
+      if (optionList.length >= 4) break;
+    }
+    questions.push({ question, why: text(item.why) || text(item.reason) || '', options: optionList });
   }
+
+  const withheld = requireClarity && allowQuestions && questions.length > 0;
+  if (!withheld && !prompt) return null;
 
   const rawPlan = Array.isArray(raw.plan) ? raw.plan : Array.isArray(raw.steps) ? raw.steps : [];
   const plan = [];
-  for (const item of rawPlan) {
-    if (plan.length >= 7) break;
-    if (typeof item === 'string') {
-      const value = cleanItem(item);
-      if (value) plan.push({ title: value.slice(0, 40), detail: '' });
-      continue;
+  if (!withheld) {
+    for (const item of rawPlan) {
+      if (plan.length >= 7) break;
+      if (typeof item === 'string') {
+        const value = cleanItem(item);
+        if (value) plan.push({ title: value.slice(0, 40), detail: '' });
+        continue;
+      }
+      if (!item || typeof item !== 'object') continue;
+      const detail = text(item.detail) || text(item.description) || text(item.action);
+      const rawTitle = text(item.title) || text(item.step) || text(item.name);
+      const stepTitle = rawTitle || (detail ? detail.slice(0, 32) : '');
+      if (stepTitle) plan.push({ title: stepTitle, detail: rawTitle && detail === stepTitle ? '' : detail });
     }
-    if (!item || typeof item !== 'object') continue;
-    const detail = text(item.detail) || text(item.description) || text(item.action);
-    const rawTitle = text(item.title) || text(item.step) || text(item.name);
-    const stepTitle = rawTitle || (detail ? detail.slice(0, 32) : '');
-    if (stepTitle) plan.push({ title: stepTitle, detail: rawTitle && detail === stepTitle ? '' : detail });
   }
 
-  const acceptance = toStringList(raw.acceptance ?? raw.acceptanceCriteria ?? raw.done, 6);
+  const acceptance = withheld ? [] : toStringList(raw.acceptance ?? raw.acceptanceCriteria ?? raw.done, 6);
 
   return {
     title,
@@ -165,9 +221,10 @@ export function normalizeResult(raw, rawText, model = '') {
     understood,
     assumptions,
     questions,
-    prompt,
+    prompt: withheld ? '' : prompt,
     plan,
     acceptance,
+    ready: !withheld,
     model: text(model),
   };
 }

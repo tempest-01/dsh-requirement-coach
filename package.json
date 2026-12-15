@@ -1,8 +1,8 @@
 {
   "name": "@local/dsh-requirement-coach",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
-  "description": "Turn rough, conversational requirements into structured prompts, clarifying questions, and an actionable plan inside DSH.",
+  "description": "Turn rough requirements into structured prompts and plans with configurable clarifying questions, suggested answers, question budgets, and a clarity gate inside DSH.",
   "type": "module",
   "exports": {
     ".": "./index.js",
