@@ -1,6 +1,6 @@
 {
   "name": "@local/dsh-requirement-coach",
-  "version": "0.4.2",
+  "version": "0.5.2",
   "private": true,
   "license": "MIT",
   "repository": {
@@ -18,7 +18,7 @@
     "requirements",
     "prompt-builder"
   ],
-  "description": "Turn rough requirements into structured prompts and plans with configurable question intensity and budgets, finish-or-discard controls, a clarity gate, and one history record per shaping flow keeping only the final prompt plus the clarification trail inside DSH.",
+  "description": "Turn rough requirements into self-contained structured prompts with user-confirmed understanding, correction rounds, blocking assumption handling, source-traceable confirmed items, configurable question budgets, and one history record per shaping flow inside DSH.",
   "type": "module",
   "exports": {
     ".": "./index.js",

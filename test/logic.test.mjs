@@ -2,9 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   MAX_QUESTIONS,
+  buildBlockingRepairPrompt,
   buildRepairPrompt,
   buildUserPrompt,
+  composeSelfContainedPrompt,
   extractJsonObject,
+  isBlockingAssumption,
   normalizeResult,
 } from '../logic.js';
 
@@ -209,4 +212,87 @@ test('normalizeResult gives a readable fallback title and passes goal through wh
   assert.equal(result.goal, '把需求讲清楚');
   assert.deepEqual(result.plan, []);
   assert.deepEqual(result.acceptance, []);
+});
+
+test('normalizeResult validates provenance, keeps blocking assumptions structured and moves invalid sources to assumptions', () => {
+  const raw = {
+    restatement: '上传周报',
+    confirmed: [
+      { text: '每周五发送', sources: ['raw'] },
+      { text: '附件使用 PDF', sources: ['answer:R1Q1', 'forged:source'] },
+      { text: '由张经理审批', sources: ['answer:R9Q9'] },
+    ],
+    assumptions: [
+      { text: '使用企业邮箱', blocking: true, impact: '影响发送通道', fallback: '保留邮件配置占位' },
+      { text: '单语言中文', blocking: false, impact: '影响模板', fallback: '只写中文模板' },
+      '旧版字符串假设',
+    ],
+    prompt: '核心提示词',
+    plan: [{ title: '确认数据', detail: '产出清单' }],
+    acceptance: ['周五前可发送'],
+  };
+  const result = normalizeResult(raw, '原始需求', 'm', {
+    allowedSources: ['raw', 'answer:R1Q1'],
+    composePrompt: true,
+  });
+  assert.deepEqual(result.understood, ['每周五发送', '附件使用 PDF']);
+  assert.deepEqual(result.confirmed, [
+    { text: '每周五发送', sources: ['raw'] },
+    { text: '附件使用 PDF', sources: ['answer:R1Q1'] },
+  ]);
+  assert.equal(result.assumptions[0].blocking, true);
+  assert.equal(isBlockingAssumption(result.assumptions[0]), true);
+  assert.equal(isBlockingAssumption(result.assumptions[1]), false);
+  assert.equal(result.assumptions[2], '旧版字符串假设');
+  assert.equal(result.assumptions[3].text, '由张经理审批');
+  assert.equal(result.assumptions[3].blocking, true);
+  assert.match(result.assumptions[3].impact, /引用来源不存在/);
+  assert.equal(result.promptCore, '核心提示词');
+  assert.match(result.prompt, /## 执行步骤/);
+  assert.match(result.prompt, /1\. 确认数据：产出清单/);
+  assert.match(result.prompt, /## 验收标准/);
+  assert.match(result.prompt, /- 周五前可发送/);
+});
+
+test('composeSelfContainedPrompt is deterministic and buildBlockingRepairPrompt targets blocking unknowns', () => {
+  const composed = composeSelfContainedPrompt('核心正文', [
+    { title: '步骤一', detail: '产出 A' },
+    { title: '步骤二', detail: '' },
+  ], ['标准一', '标准二']);
+  assert.equal(composed, '核心正文\n\n## 执行步骤\n1. 步骤一：产出 A\n2. 步骤二\n\n## 验收标准\n- 标准一\n- 标准二');
+  assert.equal(composeSelfContainedPrompt('仅正文', [], []), '仅正文');
+  const repair = buildBlockingRepairPrompt('原始提示', '{"assumptions":[]}', [
+    { text: '预算未知', blocking: true },
+    { text: '截止时间未知', blocking: true },
+  ], 2);
+  assert.match(repair, /存在阻塞性假设但没有提问/);
+  assert.match(repair, /1\. 预算未知/);
+  assert.match(repair, /2\. 截止时间未知/);
+  assert.match(repair, /最多提出 2 个 questions/);
+});
+
+test('buildUserPrompt labels answer sources and carries correction and reclarify instructions', () => {
+  const withAnswer = buildUserPrompt('原始需求', [
+    { question: '谁审批？', answer: '财务', sourceRef: 'answer:R1Q1' },
+  ], {});
+  assert.match(withAnswer, /\[answer:R1Q1\] 问：谁审批？/);
+  const correction = buildUserPrompt('原始需求', [], {
+    correction: {
+      sourceRef: 'correction:1',
+      text: '预算实际是 8 万',
+      rejected: ['预算 3 万'],
+      previous: {
+        restatement: '旧理解',
+        confirmed: [{ text: '预算 3 万', sources: ['raw'] }],
+        assumptions: [{ text: '可能含移动端', blocking: true }],
+      },
+    },
+  });
+  assert.match(correction, /【用户纠错（来源 \[correction:1\]，最高优先级）】/);
+  assert.match(correction, /上一轮需求理解：旧理解/);
+  assert.match(correction, /上一轮假设：可能含移动端/);
+  assert.match(correction, /用户纠正说明：预算实际是 8 万/);
+  assert.match(correction, /预算 3 万/);
+  const reclarify = buildUserPrompt('原始需求', [], { reclarify: true });
+  assert.match(reclarify, /【用户主动要求继续澄清】/);
 });

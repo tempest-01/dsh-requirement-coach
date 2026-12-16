@@ -4,9 +4,12 @@ import {
   MAX_ANSWER_CHARS,
   MAX_INPUT_CHARS,
   SYSTEM_PROMPT,
+  assumptionText,
+  buildBlockingRepairPrompt,
   buildRepairPrompt,
   buildUserPrompt,
   extractJsonObject,
+  isBlockingAssumption,
   normalizeResult,
 } from './logic.js';
 import {
@@ -31,7 +34,7 @@ const PENDING_PATH = `${BASE_PATH}/pending`;
 const MAX_BODY_BYTES = 32 * 1024;
 const REQUEST_TIMEOUT_MS = 90_000;
 const MAX_MODEL_TOKENS = 6000;
-const VERSION = '0.4.2';
+const VERSION = '0.5.2';
 
 export const name = 'requirement-coach';
 export const inject = ['webServer', 'llm', 'agents'];
@@ -230,6 +233,19 @@ function validateRequest(body) {
     }
   }
 
+  const correctionText = typeof body.correctionText === 'string'
+    ? body.correctionText.replace(/\r\n?/g, '\n').trim().slice(0, 2000)
+    : '';
+  const rejectedItems = [];
+  if (Array.isArray(body.rejectedItems)) {
+    for (const item of body.rejectedItems) {
+      const value = text(item).slice(0, 500);
+      if (!value) continue;
+      rejectedItems.push(value);
+      if (rejectedItems.length >= 12) break;
+    }
+  }
+
   const sessionId = typeof body.sessionId === 'string' ? body.sessionId.trim().slice(0, 200) : '';
   let draftId = '';
   if (body.draftId !== undefined && body.draftId !== null) {
@@ -252,6 +268,12 @@ function validateRequest(body) {
     skippedQuestions,
     finishNow: body.finishNow === true,
     discardAll: body.discardAll === true || body.ignoreQuestions === true,
+    confirmUnderstanding: body.confirmUnderstanding === true,
+    acceptAssumptions: body.acceptAssumptions === true,
+    correctionText,
+    rejectedItems,
+    reclarify: body.reclarify === true,
+    forceConfirm: body.forceConfirm === true,
   };
 }
 
@@ -435,35 +457,49 @@ async function callModel(ctx, selection, userPrompt, signal) {
   return { output, finishKind, modelFailure };
 }
 
-function copyRoundQuestions(questions) {
-  return (Array.isArray(questions) ? questions : []).map((question) => ({
+function copyRoundQuestions(questions, roundNumber) {
+  return (Array.isArray(questions) ? questions : []).map((question, index) => ({
+    ref: `R${roundNumber}Q${index + 1}`,
     question: String(question?.question ?? ''),
     why: String(question?.why ?? ''),
     options: Array.isArray(question?.options) ? question.options.map((option) => String(option)) : [],
   }));
 }
 
-function updateClarificationTrail(previousRounds, result, input, discardAll, finishNow) {
+function mapRoundAnswers(round, answers) {
+  const questions = Array.isArray(round.questions) ? round.questions : [];
+  return answers.map((item) => {
+    const index = questions.findIndex((question) => question && question.question === item.question);
+    const entry = { question: item.question, answer: item.answer };
+    if (index >= 0) entry.ref = `R${round.round}Q${index + 1}`;
+    return entry;
+  });
+}
+
+function updateClarificationTrail(previousRounds, result, input, discardAll, finishNow, isCorrection = false, isReclarify = false) {
   const rounds = Array.isArray(previousRounds) ? JSON.parse(JSON.stringify(previousRounds)) : [];
   let replacedOpenRound = false;
+  const userExtra = isCorrection || isReclarify;
   if (rounds.length > 0) {
     const last = rounds[rounds.length - 1];
-    if (last.resolution === 'open') {
+    if (userExtra) {
+      if (last.resolution === 'open') last.resolution = 'corrected';
+    } else if (last.resolution === 'open') {
       const submitted = input.answers.length > 0 || input.skippedQuestions.length > 0;
       if (discardAll) {
         last.answers = [];
         last.skippedQuestions = [];
         last.resolution = 'discardAll';
       } else if (finishNow) {
-        last.answers = input.answers.map((item) => ({ question: item.question, answer: item.answer }));
+        last.answers = mapRoundAnswers(last, input.answers);
         last.skippedQuestions = input.skippedQuestions.slice();
         last.resolution = 'finishNow';
       } else if (submitted) {
-        last.answers = input.answers.map((item) => ({ question: item.question, answer: item.answer }));
+        last.answers = mapRoundAnswers(last, input.answers);
         last.skippedQuestions = input.skippedQuestions.slice();
         last.resolution = 'answered';
       } else if (result.questions.length > 0) {
-        last.questions = copyRoundQuestions(result.questions);
+        last.questions = copyRoundQuestions(result.questions, last.round);
         last.warning = result.questionWarning || '';
         replacedOpenRound = true;
       } else {
@@ -471,10 +507,29 @@ function updateClarificationTrail(previousRounds, result, input, discardAll, fin
       }
     }
   }
-  if (result.questions.length > 0 && !replacedOpenRound) {
+  if (userExtra) {
+    const roundNumber = rounds.length + 1;
+    const entry = {
+      round: roundNumber,
+      kind: isCorrection ? 'correction' : 'reclarify',
+      questions: copyRoundQuestions(result.questions, roundNumber),
+      answers: [],
+      skippedQuestions: [],
+      resolution: result.questions.length > 0 ? 'open' : 'resolved',
+      questionMode: result.questionMode,
+      warning: result.questionWarning || '',
+    };
+    if (isCorrection) {
+      entry.correction = String(input.correctionText || '');
+      entry.rejectedItems = Array.isArray(input.rejectedItems) ? input.rejectedItems.slice() : [];
+    }
+    rounds.push(entry);
+  } else if (result.questions.length > 0 && !replacedOpenRound) {
+    const roundNumber = rounds.length + 1;
     rounds.push({
-      round: rounds.length + 1,
-      questions: copyRoundQuestions(result.questions),
+      round: roundNumber,
+      kind: 'clarification',
+      questions: copyRoundQuestions(result.questions, roundNumber),
       answers: [],
       skippedQuestions: [],
       resolution: 'open',
@@ -523,37 +578,147 @@ async function handleRefine(ctx, req, res, isAuthorized, getStore) {
   const existingPending = pendingLookup && pendingLookup.rawText === input.rawText && pendingLookup.draftId === draftId
     ? pendingLookup
     : null;
-  const baseRounds = existingHistory && Array.isArray(existingHistory.rounds)
-    ? existingHistory.rounds
-    : (existingPending && Array.isArray(existingPending.rounds) ? existingPending.rounds : []);
+  const historyRounds = existingHistory && Array.isArray(existingHistory.rounds) ? existingHistory.rounds : [];
+  const pendingRounds = existingPending && Array.isArray(existingPending.rounds) ? existingPending.rounds : [];
+  const baseRounds = pendingRounds.length >= historyRounds.length ? pendingRounds : historyRounds;
+
+  if (input.confirmUnderstanding) {
+    if (!store || !existingPending || !existingPending.candidate) {
+      return sendJson(res, 409, failure(409, 'pending_missing', '当前没有等待确认的澄清草稿，请重新生成或纠正理解。'));
+    }
+    if (!['confirming', 'blocked'].includes(existingPending.stage)) {
+      return sendJson(res, 409, failure(409, 'invalid_confirmation_state', '当前仍有待回答的澄清问题，请先回答问题再确认理解。'));
+    }
+    if (existingPending.stage === 'blocked' && !input.acceptAssumptions) {
+      return sendJson(res, 409, failure(409, 'blocked_assumptions', '仍有阻塞性假设未确认，请先继续澄清一轮，或明确选择接受假设并生成。'));
+    }
+    const now = Date.now();
+    const released = {
+      ...existingPending.result,
+      promptCore: typeof existingPending.candidate.promptCore === 'string'
+        ? existingPending.candidate.promptCore
+        : (typeof existingPending.result.promptCore === 'string' ? existingPending.result.promptCore : ''),
+      prompt: existingPending.candidate.prompt,
+      plan: existingPending.candidate.plan,
+      acceptance: existingPending.candidate.acceptance,
+      ready: true,
+      stage: 'ready',
+      confirmationRequired: false,
+      forceConfirm: false,
+    };
+    released.draftId = draftId;
+    if (existingPending.stage === 'blocked') {
+      released.assumptionWarning = '你已选择接受未确认的阻塞假设，最终提示词可能依赖这些假设。';
+      released.blockingAccepted = true;
+    } else {
+      delete released.assumptionWarning;
+    }
+    const rounds = Array.isArray(existingPending.rounds) ? existingPending.rounds : [];
+    const provider = existingPending.provider || existingHistory?.provider || '';
+    const model = existingPending.model || existingHistory?.model || existingPending.result?.model || '';
+    let historyId = null;
+    let saveWarning = null;
+    try {
+      const record = buildHistoryRecord({
+        id: draftId,
+        createdAt: existingHistory?.createdAt ?? existingPending.createdAt ?? now,
+        updatedAt: now,
+        rawText: input.rawText,
+        clarifications: Array.isArray(existingPending.answers) ? existingPending.answers : [],
+        result: released,
+        provider,
+        model,
+        rounds,
+      });
+      await store.addHistory(record);
+      historyId = record.id;
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      console.error(`[requirement-coach] confirmed history save failed: ${reason}`);
+      saveWarning = '理解已确认，但写入历史记录失败。';
+    }
+    try {
+      await store.clearPending(input.sessionId);
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      console.error(`[requirement-coach] confirmed pending clear failed: ${reason}`);
+    }
+    return sendJson(res, 200, {
+      ok: true,
+      result: released,
+      meta: { provider, model, source: 'confirmed' },
+      config: features,
+      draftId,
+      historyId,
+      saveWarning,
+      questionWarning: null,
+      pendingSaved: false,
+      confirmed: true,
+    });
+  }
+
   const discardAll = input.discardAll;
   const finishNow = !discardAll && input.finishNow;
+  const isCorrection = Boolean(input.correctionText || input.rejectedItems.length > 0);
+  const isReclarify = !isCorrection && input.reclarify === true;
+  const userRequestedClarify = isCorrection || isReclarify;
   const mode = features.questionMode === 'max' || features.questionMode === 'off' ? features.questionMode : 'smart';
+  const effectiveMode = userRequestedClarify && mode === 'off' ? 'smart' : mode;
   const remainingTotal = Math.max(0, features.maxQuestions - input.askedSoFar);
   const roundsLeft = Math.max(0, features.maxRounds - input.roundsUsed);
   const firstPass = input.askedSoFar === 0
     && input.roundsUsed === 0
     && input.answers.length === 0
     && input.skippedQuestions.length === 0;
-  const budgetAvailable = !discardAll
-    && !finishNow
-    && mode !== 'off'
-    && remainingTotal > 0
-    && roundsLeft > 0
-    && !(firstPass && !features.askOnFirstPass);
-  const perCallLimit = budgetAvailable ? Math.min(remainingTotal, features.maxQuestionsPerRound) : 0;
+  const budgetAvailable = !discardAll && !finishNow && (userRequestedClarify
+    ? features.maxQuestionsPerRound > 0
+    : mode !== 'off'
+      && remainingTotal > 0
+      && roundsLeft > 0
+      && !(firstPass && !features.askOnFirstPass));
+  const perCallLimit = budgetAvailable
+    ? (userRequestedClarify ? features.maxQuestionsPerRound : Math.min(remainingTotal, features.maxQuestionsPerRound))
+    : 0;
   const allowQuestions = budgetAvailable && perCallLimit > 0;
-  const forceFullQuestions = allowQuestions && mode === 'max';
+  const forceFullQuestions = allowQuestions && effectiveMode === 'max';
+  const forceConfirmRound = input.forceConfirm || userRequestedClarify;
   const answersForModel = discardAll ? [] : input.answers;
   const skippedForModel = discardAll ? [] : input.skippedQuestions;
+  const previousOpenRound = [...baseRounds].reverse().find((round) => round
+    && round.resolution === 'open'
+    && Array.isArray(round.questions)
+    && round.questions.length > 0);
+  const answerItems = answersForModel.map((item) => {
+    let sourceRef = '';
+    if (previousOpenRound) {
+      const index = previousOpenRound.questions.findIndex((question) => question && question.question === item.question);
+      if (index >= 0) sourceRef = `answer:R${previousOpenRound.round}Q${index + 1}`;
+    }
+    return sourceRef ? { ...item, sourceRef } : { ...item };
+  });
+  const correctionCount = baseRounds.filter((round) => round && round.kind === 'correction').length + 1;
+  const correctionRef = isCorrection ? `correction:${correctionCount}` : '';
+  const previousUnderstanding = existingPending?.result || existingHistory?.result || null;
+  const correction = isCorrection
+    ? {
+      sourceRef: correctionRef,
+      text: input.correctionText,
+      rejected: input.rejectedItems,
+      previous: previousUnderstanding,
+    }
+    : null;
+  const allowedSources = ['raw', ...answerItems.map((item) => item.sourceRef).filter(Boolean)];
+  if (correctionRef) allowedSources.push(correctionRef);
   const control = {
     allowQuestions,
     remainingQuestions: perCallLimit,
     requireClarity: features.requireClarity,
-    questionMode: mode,
+    questionMode: effectiveMode,
     finishNow,
     discardAll,
     skippedQuestions: skippedForModel,
+    correction,
+    reclarify: isReclarify,
   };
 
   const selection = await resolveGenerationSelection(ctx, input, store);
@@ -573,7 +738,7 @@ async function handleRefine(ctx, req, res, isAuthorized, getStore) {
   res.on?.('close', onClose);
 
   try {
-    const userPrompt = buildUserPrompt(input.rawText, answersForModel, control);
+    const userPrompt = buildUserPrompt(input.rawText, answerItems, control);
     const outcome = await callModel(ctx, selection, userPrompt, controller.signal);
     if (controller.signal.aborted) {
       if (timedOut) return sendJson(res, 504, failure(504, 'timeout', '模型响应超时，请稍后重试。'));
@@ -587,8 +752,11 @@ async function handleRefine(ctx, req, res, isAuthorized, getStore) {
 
     const normalizeOptions = {
       allowQuestions,
-      requireClarity: features.requireClarity,
+      requireClarity: false,
       maxQuestions: perCallLimit,
+      composePrompt: true,
+      allowedSources,
+      allowEmptyPrompt: true,
     };
     const parseOutcome = (source) => {
       const parsed = extractJsonObject(source.output);
@@ -604,16 +772,22 @@ async function handleRefine(ctx, req, res, isAuthorized, getStore) {
       ));
     }
 
+    let lastModelOutput = outcome.output;
     let questionWarning = null;
+    const tryRepair = async (repairPrompt, acceptRepaired) => {
+      const repairOutcome = await callModel(ctx, selection, repairPrompt, controller.signal);
+      if (controller.signal.aborted) throw Object.assign(new Error('aborted'), { name: 'AbortError' });
+      if (repairOutcome.finishKind === 'error' || repairOutcome.finishKind === 'aborted') return false;
+      const repaired = parseOutcome(repairOutcome);
+      if (!repaired || !acceptRepaired(repaired)) return false;
+      result = repaired;
+      lastModelOutput = repairOutcome.output;
+      return true;
+    };
     if (forceFullQuestions && result.questions.length < perCallLimit) {
       try {
-        const repairPrompt = buildRepairPrompt(userPrompt, outcome.output, result.questions.length, perCallLimit);
-        const repairOutcome = await callModel(ctx, selection, repairPrompt, controller.signal);
-        if (controller.signal.aborted) throw Object.assign(new Error('aborted'), { name: 'AbortError' });
-        if (repairOutcome.finishKind !== 'error' && repairOutcome.finishKind !== 'aborted') {
-          const repaired = parseOutcome(repairOutcome);
-          if (repaired && repaired.questions.length >= result.questions.length) result = repaired;
-        }
+        const repairPrompt = buildRepairPrompt(userPrompt, lastModelOutput, result.questions.length, perCallLimit);
+        await tryRepair(repairPrompt, (repaired) => repaired.questions.length >= result.questions.length);
       } catch (error) {
         if (controller.signal.aborted) throw error;
         const reason = error instanceof Error ? error.message : String(error);
@@ -621,6 +795,25 @@ async function handleRefine(ctx, req, res, isAuthorized, getStore) {
       }
       if (result.questions.length < perCallLimit) {
         questionWarning = `强制用满提问模式要求本轮提出 ${perCallLimit} 个问题，但模型只返回了 ${result.questions.length} 个，已按实际数量继续。`;
+      }
+    }
+    let blockingList = result.assumptions.filter(isBlockingAssumption);
+    const requiredBlockingQuestions = Math.min(blockingList.length, perCallLimit);
+    if (allowQuestions && requiredBlockingQuestions > 0 && result.questions.length < requiredBlockingQuestions) {
+      try {
+        const repairPrompt = buildBlockingRepairPrompt(userPrompt, lastModelOutput, blockingList, perCallLimit);
+        await tryRepair(
+          repairPrompt,
+          (repaired) => repaired.questions.length >= Math.max(result.questions.length, requiredBlockingQuestions),
+        );
+      } catch (error) {
+        if (controller.signal.aborted) throw error;
+        const reason = error instanceof Error ? error.message : String(error);
+        console.error(`[requirement-coach] blocking-assumption repair failed: ${reason}`);
+      }
+      blockingList = result.assumptions.filter(isBlockingAssumption);
+      if (result.questions.length === 0) {
+        questionWarning = questionWarning || `仍存在 ${blockingList.length} 条阻塞性假设，模型未能提出对应问题。`;
       }
     }
 
@@ -634,16 +827,85 @@ async function handleRefine(ctx, req, res, isAuthorized, getStore) {
     result.maxRounds = features.maxRounds;
     result.remainingRounds = Math.max(0, features.maxRounds - roundsUsed);
     result.maxQuestionsPerRound = features.maxQuestionsPerRound;
-    result.questionMode = mode;
+    result.questionMode = effectiveMode;
     if (questionWarning) result.questionWarning = questionWarning;
     result.draftId = draftId;
+
+    const candidate = result.prompt && result.prompt.trim()
+      ? {
+        title: result.title,
+        promptCore: result.promptCore,
+        prompt: result.prompt,
+        plan: result.plan,
+        acceptance: result.acceptance,
+        model: result.model,
+      }
+      : null;
+    const bypassConfirm = discardAll || finishNow;
+    const requireConfirm = features.requireClarity || forceConfirmRound;
+    let stage;
+    if (bypassConfirm) stage = 'ready';
+    else if (result.questions.length > 0 && (requireConfirm || blockingList.length > 0)) stage = 'clarifying';
+    else if (blockingList.length > 0) stage = 'blocked';
+    else if (requireConfirm) stage = 'confirming';
+    else stage = 'ready';
+    if (!store && stage !== 'ready') {
+      stage = 'ready';
+      result.assumptionWarning = '存储暂不可用，无法保存待确认草稿，已直接返回当前结果。';
+    }
+    if ((stage === 'confirming' || stage === 'blocked') && !candidate) {
+      return sendJson(res, 502, failure(502, 'invalid_model_output', '模型没有返回可用于确认的完整结果，请重试。'));
+    }
+    if (stage !== 'ready') {
+      result.promptCore = '';
+      result.prompt = '';
+      result.plan = [];
+      result.acceptance = [];
+    }
+    result.ready = stage === 'ready';
+    result.stage = stage;
+    result.confirmationRequired = stage === 'confirming';
+    result.blockingAssumptionCount = blockingList.length;
+    result.forceConfirm = forceConfirmRound;
+    if (stage === 'blocked') {
+      result.assumptionWarning = `仍有 ${blockingList.length} 条阻塞性假设未确认，已拦截最终提示词。`;
+    } else if (bypassConfirm && blockingList.length > 0) {
+      result.assumptionWarning = `你选择了直接生成，仍有 ${blockingList.length} 条阻塞性假设按假设处理。`;
+    }
+    let decisionReason = 'no_key_ambiguity';
+    if (discardAll) decisionReason = 'user_discard_all';
+    else if (finishNow) decisionReason = 'user_finish_now';
+    else if (result.questions.length > 0) decisionReason = 'asked';
+    else if (blockingList.length > 0) decisionReason = 'blocking_assumptions_unresolved';
+    else if (firstPass && !features.askOnFirstPass && !userRequestedClarify) decisionReason = 'first_pass_disabled';
+    else if (mode === 'off' && !userRequestedClarify) decisionReason = 'mode_off';
+    else if (remainingTotal <= 0 && !userRequestedClarify) decisionReason = 'total_limit';
+    else if (roundsLeft <= 0 && !userRequestedClarify) decisionReason = 'round_limit';
+    else if (!allowQuestions) decisionReason = 'no_budget';
+    result.questionDecision = {
+      reason: decisionReason,
+      allowed: allowQuestions,
+      mode: effectiveMode,
+      remainingQuestions: Math.max(0, features.maxQuestions - askedCount),
+      remainingRounds: Math.max(0, features.maxRounds - roundsUsed),
+      blockingAssumptions: blockingList.length,
+      userRequested: userRequestedClarify,
+    };
 
     let historyId = null;
     let saveWarning = null;
     let pendingSaved = false;
     const now = Date.now();
     const createdAt = existingHistory?.createdAt ?? existingPending?.createdAt ?? existingPending?.updatedAt ?? now;
-    const rounds = updateClarificationTrail(baseRounds, result, input, discardAll, finishNow);
+    const rounds = updateClarificationTrail(
+      baseRounds,
+      result,
+      input,
+      discardAll,
+      finishNow,
+      isCorrection,
+      isReclarify,
+    );
 
     if (result.ready && store) {
       try {
@@ -669,7 +931,7 @@ async function handleRefine(ctx, req, res, isAuthorized, getStore) {
       saveWarning = '历史存储暂不可用，本次结果未保存到历史记录。';
     }
 
-    if (store && result.questions.length > 0) {
+    if (store && (stage !== 'ready' || result.questions.length > 0)) {
       try {
         await store.savePending(input.sessionId, {
           draftId,
@@ -682,6 +944,9 @@ async function handleRefine(ctx, req, res, isAuthorized, getStore) {
           roundsUsed,
           provider: selection.provider,
           model: selection.model,
+          stage,
+          ...(candidate ? { candidate } : {}),
+          forceConfirm: forceConfirmRound,
           result,
           rounds,
         });
@@ -710,6 +975,7 @@ async function handleRefine(ctx, req, res, isAuthorized, getStore) {
       saveWarning,
       questionWarning,
       pendingSaved,
+      stage,
     });
   } catch (error) {
     if (timedOut) return sendJson(res, 504, failure(504, 'timeout', '模型响应超时，请稍后重试。'));

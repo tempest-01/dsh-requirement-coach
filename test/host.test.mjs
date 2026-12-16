@@ -134,7 +134,12 @@ test('valid request uses the live session model and returns a normalized result'
   assert.equal(response.headers['content-type'], 'application/json; charset=utf-8');
   assert.equal(response.body.ok, true);
   assert.equal(response.body.result.title, '测试需求');
-  assert.equal(response.body.result.prompt, '结构化提示词');
+  assert.match(response.body.result.prompt, /^结构化提示词/);
+  assert.match(response.body.result.prompt, /## 执行步骤/);
+  assert.match(response.body.result.prompt, /1\. 确认数据：产出数据清单/);
+  assert.match(response.body.result.prompt, /## 验收标准/);
+  assert.match(response.body.result.prompt, /- 可以核对/);
+  assert.equal(response.body.result.promptCore, '结构化提示词');
   assert.equal(response.body.result.model, 'mock-model');
   assert.equal(mounted.calls.agentLookup, 'session-123');
   assert.equal(mounted.calls.llm.length, 1);

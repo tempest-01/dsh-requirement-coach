@@ -462,16 +462,42 @@ test('clarity gate returns options-only questions, withholds history, then gener
     ],
   }, { method: 'POST' });
   assert.equal(second.status, 200);
-  assert.equal(second.body.result.ready, true);
-  assert.equal(second.body.result.prompt, '最终结构化提示词');
+  assert.equal(second.body.result.ready, false);
+  assert.equal(second.body.result.stage, 'confirming');
+  assert.equal(second.body.result.prompt, '');
+  assert.deepEqual(second.body.result.plan, []);
+  assert.deepEqual(second.body.result.acceptance, []);
   assert.equal(second.body.result.askedCount, 2);
   assert.equal(second.body.result.remainingQuestions, 0);
-  assert.equal(typeof second.body.historyId, 'string');
-  assert.equal((await invoke(mounted, '/history')).body.total, 1);
-  assert.equal((await invoke(mounted, '/pending?sessionId=s1')).body.pending, null);
+  assert.equal(second.body.historyId, null);
+  assert.equal(second.body.pendingSaved, true);
+  assert.equal((await invoke(mounted, '/history')).body.total, 0);
   const secondPrompt = promptOf(mounted.calls.llm[1]);
   assert.match(secondPrompt, /本轮允许提问 0 个，questions 必须为空数组/);
   assert.match(secondPrompt, /答：人工确认/);
+  const pendingBeforeConfirm = await invoke(mounted, '/pending?sessionId=s1');
+  assert.equal(pendingBeforeConfirm.body.pending.stage, 'confirming');
+  assert.ok(pendingBeforeConfirm.body.pending.candidate.prompt.includes('最终结构化提示词'));
+
+  const confirmed = await invoke(mounted, '/refine', {
+    rawText: '每周自动发周报',
+    sessionId: 's1',
+    draftId: second.body.draftId,
+    confirmUnderstanding: true,
+  }, { method: 'POST' });
+  assert.equal(confirmed.status, 200);
+  assert.equal(confirmed.body.confirmed, true);
+  assert.equal(confirmed.body.result.ready, true);
+  assert.equal(confirmed.body.result.stage, 'ready');
+  assert.equal(confirmed.body.result.promptCore, '最终结构化提示词');
+  assert.match(confirmed.body.result.prompt, /^最终结构化提示词/);
+  assert.match(confirmed.body.result.prompt, /## 执行步骤/);
+  assert.match(confirmed.body.result.prompt, /1\. 读取表格：产出周报草稿/);
+  assert.match(confirmed.body.result.prompt, /## 验收标准/);
+  assert.match(confirmed.body.result.prompt, /- 草稿可人工确认/);
+  assert.equal(mounted.calls.llm.length, 2);
+  assert.equal((await invoke(mounted, '/history')).body.total, 1);
+  assert.equal((await invoke(mounted, '/pending?sessionId=s1')).body.pending, null);
 });
 
 test('first-pass question switch is enforced per session; global defaults apply elsewhere', async () => {
@@ -642,13 +668,26 @@ test('per-round limit and max rounds cap questions and force final generation wh
     answers: [{ question: 'Q4', answer: 'A4' }],
   }, { method: 'POST' });
   assert.equal(third.status, 200);
-  assert.equal(third.body.result.ready, true);
-  assert.equal(third.body.result.prompt, '轮次耗尽后的最终提示词');
+  assert.equal(third.body.result.ready, false);
+  assert.equal(third.body.result.stage, 'confirming');
+  assert.equal(third.body.result.prompt, '');
   assert.deepEqual(third.body.result.questions, []);
   assert.equal(third.body.result.askedCount, 4);
   assert.equal(third.body.result.roundsUsed, 2);
   assert.equal(third.body.result.remainingQuestions, 1);
   assert.match(promptOf(mounted.calls.llm[2]), /本轮允许提问 0 个/);
+  assert.equal((await invoke(mounted, '/history')).body.total, 0);
+  const confirmed = await invoke(mounted, '/refine', {
+    rawText: '复杂需求',
+    draftId: third.body.draftId,
+    confirmUnderstanding: true,
+  }, { method: 'POST' });
+  assert.equal(confirmed.status, 200);
+  assert.equal(confirmed.body.result.ready, true);
+  assert.match(confirmed.body.result.prompt, /^轮次耗尽后的最终提示词/);
+  assert.match(confirmed.body.result.prompt, /1\. 步骤：细节/);
+  assert.match(confirmed.body.result.prompt, /- 可验收/);
+  assert.equal(mounted.calls.llm.length, 3);
   assert.equal((await invoke(mounted, '/history')).body.total, 1);
 });
 
@@ -663,12 +702,23 @@ test('questionMode off suppresses questions even when other budgets allow them',
   assert.equal(configured.body.global.questionMode, 'off');
   const response = await invoke(mounted, '/refine', { rawText: '关闭提问测试' }, { method: 'POST' });
   assert.equal(response.status, 200);
-  assert.equal(response.body.result.ready, true);
-  assert.equal(response.body.result.prompt, '关闭提问后的直接提示词');
+  assert.equal(response.body.result.ready, false);
+  assert.equal(response.body.result.stage, 'confirming');
+  assert.equal(response.body.result.prompt, '');
   assert.deepEqual(response.body.result.questions, []);
   assert.equal(response.body.result.askedCount, 0);
   assert.equal(response.body.result.roundsUsed, 0);
   assert.match(promptOf(mounted.calls.llm[0]), /本轮允许提问 0 个/);
+  assert.equal(response.body.result.questionDecision.reason, 'mode_off');
+  const confirmed = await invoke(mounted, '/refine', {
+    rawText: '关闭提问测试',
+    draftId: response.body.draftId,
+    confirmUnderstanding: true,
+  }, { method: 'POST' });
+  assert.equal(confirmed.status, 200);
+  assert.equal(confirmed.body.result.ready, true);
+  assert.equal(confirmed.body.result.prompt, '关闭提问后的直接提示词');
+  assert.equal(mounted.calls.llm.length, 1);
 });
 
 test('force-full question mode repairs a short response and returns warning when still short', async () => {
@@ -744,8 +794,18 @@ test('pending clarification endpoint supports reading, clearing, auth and method
     rawText: '需要继续澄清', sessionId: 's2',
     answers: [{ question: '唯一问题', answer: '选 A' }],
   }, { method: 'POST' });
-  assert.equal(final.body.result.ready, true);
-  assert.equal(final.body.result.prompt, '补全后的最终提示词');
+  assert.equal(final.body.result.ready, false);
+  assert.equal(final.body.result.stage, 'confirming');
+  assert.equal(final.body.result.prompt, '');
+  const confirmedFinal = await invoke(mounted, '/refine', {
+    rawText: '需要继续澄清',
+    sessionId: 's2',
+    draftId: final.body.draftId,
+    confirmUnderstanding: true,
+  }, { method: 'POST' });
+  assert.equal(confirmedFinal.status, 200);
+  assert.equal(confirmedFinal.body.result.ready, true);
+  assert.equal(confirmedFinal.body.result.prompt, '补全后的最终提示词');
 });
 
 test('same draft across gate-off rounds updates one history record with only the final prompt and a question trail', async () => {
@@ -773,7 +833,9 @@ test('same draft across gate-off rounds updates one history record with only the
   const first = await invoke(mounted, '/refine', { rawText: '同一需求两轮', sessionId: 's1' }, { method: 'POST' });
   assert.equal(first.status, 200);
   assert.equal(first.body.result.ready, true);
-  assert.equal(first.body.result.prompt, '第一轮候选提示词-不应保留');
+  assert.match(first.body.result.prompt, /^第一轮候选提示词-不应保留/);
+  assert.match(first.body.result.prompt, /1\. 旧方案：旧步骤/);
+  assert.match(first.body.result.prompt, /- 旧验收/);
   assert.equal(typeof first.body.draftId, 'string');
   assert.equal(first.body.historyId, first.body.draftId);
   assert.equal(first.body.pendingSaved, true);
@@ -802,7 +864,9 @@ test('same draft across gate-off rounds updates one history record with only the
   }, { method: 'POST' });
   assert.equal(second.status, 200);
   assert.equal(second.body.result.ready, true);
-  assert.equal(second.body.result.prompt, '最终采用提示词');
+  assert.match(second.body.result.prompt, /^最终采用提示词/);
+  assert.match(second.body.result.prompt, /1\. 新方案：新步骤/);
+  assert.match(second.body.result.prompt, /- 新验收/);
   assert.equal(second.body.draftId, draftId);
   assert.equal(second.body.historyId, draftId);
   assert.equal(mounted.calls.llm.length, 2);
@@ -812,10 +876,12 @@ test('same draft across gate-off rounds updates one history record with only the
   assert.equal(record.id, draftId);
   assert.equal(record.createdAt, firstRecord.createdAt);
   assert.ok(record.updatedAt >= firstRecord.createdAt);
-  assert.equal(record.result.prompt, '最终采用提示词');
+  assert.match(record.result.prompt, /^最终采用提示词/);
+  assert.match(record.result.prompt, /1\. 新方案：新步骤/);
+  assert.match(record.result.prompt, /- 新验收/);
   assert.equal(record.rounds.length, 1);
   assert.equal(record.rounds[0].resolution, 'finishNow');
-  assert.deepEqual(record.rounds[0].answers, [{ question: 'Q1', answer: '选自定义回复' }]);
+  assert.deepEqual(record.rounds[0].answers, [{ question: 'Q1', answer: '选自定义回复', ref: 'R1Q1' }]);
   assert.deepEqual(record.rounds[0].skippedQuestions, ['Q2']);
   assert.equal(record.rounds[0].questions[0].question, 'Q1');
   assert.deepEqual(record.rounds[0].questions[0].options, ['A', 'B']);
@@ -852,7 +918,7 @@ test('multi-round answers accumulate into one history trail and overwrite earlie
   assert.equal(history.body.total, 1);
   assert.equal(history.body.items[0].rounds.length, 2);
   assert.equal(history.body.items[0].rounds[0].resolution, 'answered');
-  assert.deepEqual(history.body.items[0].rounds[0].answers, [{ question: 'Q1', answer: '回答1' }]);
+  assert.deepEqual(history.body.items[0].rounds[0].answers, [{ question: 'Q1', answer: '回答1', ref: 'R1Q1' }]);
   assert.equal(history.body.items[0].rounds[1].resolution, 'open');
   assert.equal(history.body.items[0].rounds[1].questions[0].question, 'Q2');
   const pending = await invoke(mounted, '/pending?sessionId=s1');
@@ -865,15 +931,19 @@ test('multi-round answers accumulate into one history trail and overwrite earlie
     answers: [{ question: 'Q2', answer: '回答2' }],
   }, { method: 'POST' });
   assert.equal(third.body.result.ready, true);
-  assert.equal(third.body.result.prompt, '第三轮最终提示词');
+  assert.match(third.body.result.prompt, /^第三轮最终提示词/);
+  assert.match(third.body.result.prompt, /1\. 终方案：步骤/);
+  assert.match(third.body.result.prompt, /- 终验收/);
   assert.equal(third.body.result.draftId, draftId);
   history = await invoke(mounted, '/history?sessionId=s1');
   assert.equal(history.body.total, 1);
   const record = history.body.items[0];
-  assert.equal(record.result.prompt, '第三轮最终提示词');
+  assert.match(record.result.prompt, /^第三轮最终提示词/);
+  assert.match(record.result.prompt, /1\. 终方案：步骤/);
+  assert.match(record.result.prompt, /- 终验收/);
   assert.equal(record.rounds.length, 2);
   assert.equal(record.rounds[1].resolution, 'answered');
-  assert.deepEqual(record.rounds[1].answers, [{ question: 'Q2', answer: '回答2' }]);
+  assert.deepEqual(record.rounds[1].answers, [{ question: 'Q2', answer: '回答2', ref: 'R2Q1' }]);
   const storedText = JSON.stringify(record);
   assert.equal(storedText.includes('候选一稿不应落盘'), false);
   assert.equal(storedText.includes('候选二稿不应落盘'), false);
@@ -907,4 +977,274 @@ test('opening storage migrates legacy duplicate history into a single record wit
   assert.equal(record.rounds[0].answers[0].answer, 'A');
   assert.equal(JSON.stringify(record).includes('旧的第一轮提示词'), false);
   assert.equal(table.size, 1);
+});
+
+test('confirmation gate stops even with zero questions and confirm releases the stored candidate without another model call', async () => {
+  const reply = {
+    title: '零问题确认',
+    restatement: '用户要生成周报。',
+    goal: '每周自动生成周报。',
+    confirmed: [{ text: '输出周报', sources: ['raw'] }],
+    assumptions: [{ text: '使用中文模板', blocking: false, impact: '影响模板语言', fallback: '默认中文' }],
+    questions: [],
+    prompt: '零问题候选核心提示词',
+    plan: [{ title: '确认数据', detail: '产出数据清单' }],
+    acceptance: ['周报可人工确认'],
+  };
+  const mounted = mount({ stream: repliesStream([reply]) });
+  await invoke(mounted, '/config', {
+    scope: 'global',
+    values: { requireClarity: true, askOnFirstPass: true, questionMode: 'smart', maxQuestions: 3 },
+  }, { method: 'PUT' });
+  const first = await invoke(mounted, '/refine', { rawText: '每周生成周报', sessionId: 's1' }, { method: 'POST' });
+  assert.equal(first.status, 200);
+  assert.equal(first.body.result.ready, false);
+  assert.equal(first.body.result.stage, 'confirming');
+  assert.equal(first.body.result.confirmationRequired, true);
+  assert.equal(first.body.result.prompt, '');
+  assert.deepEqual(first.body.result.plan, []);
+  assert.deepEqual(first.body.result.acceptance, []);
+  assert.equal(first.body.result.questionDecision.reason, 'no_key_ambiguity');
+  assert.equal(first.body.pendingSaved, true);
+  assert.equal(first.body.historyId, null);
+  assert.equal((await invoke(mounted, '/history')).body.total, 0);
+  const pending = await invoke(mounted, '/pending?sessionId=s1');
+  assert.equal(pending.body.pending.stage, 'confirming');
+  assert.equal(pending.body.pending.candidate.prompt.includes('零问题候选核心提示词'), true);
+
+  const confirmed = await invoke(mounted, '/refine', {
+    rawText: '每周生成周报',
+    sessionId: 's1',
+    draftId: first.body.draftId,
+    confirmUnderstanding: true,
+  }, { method: 'POST' });
+  assert.equal(confirmed.status, 200);
+  assert.equal(confirmed.body.confirmed, true);
+  assert.equal(confirmed.body.result.ready, true);
+  assert.equal(confirmed.body.result.stage, 'ready');
+  assert.match(confirmed.body.result.prompt, /^零问题候选核心提示词/);
+  assert.match(confirmed.body.result.prompt, /1\. 确认数据：产出数据清单/);
+  assert.match(confirmed.body.result.prompt, /- 周报可人工确认/);
+  assert.equal(mounted.calls.llm.length, 1);
+  assert.equal((await invoke(mounted, '/history')).body.total, 1);
+  assert.equal((await invoke(mounted, '/pending?sessionId=s1')).body.pending, null);
+  const duplicate = await invoke(mounted, '/refine', {
+    rawText: '每周生成周报',
+    sessionId: 's1',
+    draftId: first.body.draftId,
+    confirmUnderstanding: true,
+  }, { method: 'POST' });
+  assert.equal(duplicate.status, 409);
+  assert.equal(duplicate.body.error.code, 'pending_missing');
+});
+
+test('blocking assumptions trigger one repair, block release, and require explicit acceptance or another clarification', async () => {
+  const blockedReply = {
+    title: '阻塞假设',
+    restatement: '用户想做部署方案。',
+    confirmed: [{ text: '需要部署方案', sources: ['raw'] }],
+    assumptions: [{ text: '预算未知会决定选型', blocking: true, impact: '决定自建还是采购', fallback: '保留两套选型' }],
+    questions: [],
+    prompt: '阻塞候选核心提示词',
+    plan: [{ title: '比较选型', detail: '给出两种预算方案' }],
+    acceptance: ['方案标明预算条件'],
+  };
+  const mounted = mount({ stream: repliesStream([blockedReply, blockedReply]) });
+  const first = await invoke(mounted, '/refine', { rawText: '部署方案', sessionId: 's1' }, { method: 'POST' });
+  assert.equal(first.status, 200);
+  assert.equal(mounted.calls.llm.length, 2);
+  assert.match(promptOf(mounted.calls.llm[1]), /存在阻塞性假设但没有提问/);
+  assert.equal(first.body.result.ready, false);
+  assert.equal(first.body.result.stage, 'blocked');
+  assert.equal(first.body.result.prompt, '');
+  assert.equal(first.body.result.blockingAssumptionCount, 1);
+  assert.equal(first.body.result.questionDecision.reason, 'blocking_assumptions_unresolved');
+  assert.match(first.body.result.assumptionWarning, /阻塞性假设未确认/);
+  assert.equal((await invoke(mounted, '/history')).body.total, 0);
+  const pending = await invoke(mounted, '/pending?sessionId=s1');
+  assert.equal(pending.body.pending.stage, 'blocked');
+  assert.equal(pending.body.pending.candidate.prompt.includes('阻塞候选核心提示词'), true);
+  const rejectedConfirm = await invoke(mounted, '/refine', {
+    rawText: '部署方案', sessionId: 's1', draftId: first.body.draftId, confirmUnderstanding: true,
+  }, { method: 'POST' });
+  assert.equal(rejectedConfirm.status, 409);
+  assert.equal(rejectedConfirm.body.error.code, 'blocked_assumptions');
+
+  const accepted = await invoke(mounted, '/refine', {
+    rawText: '部署方案',
+    sessionId: 's1',
+    draftId: first.body.draftId,
+    confirmUnderstanding: true,
+    acceptAssumptions: true,
+  }, { method: 'POST' });
+  assert.equal(accepted.status, 200);
+  assert.equal(accepted.body.result.ready, true);
+  assert.equal(accepted.body.result.blockingAccepted, true);
+  assert.match(accepted.body.result.assumptionWarning, /接受未确认的阻塞假设/);
+  assert.match(accepted.body.result.prompt, /^阻塞候选核心提示词/);
+  assert.match(accepted.body.result.prompt, /1\. 比较选型：给出两种预算方案/);
+  assert.equal(mounted.calls.llm.length, 2);
+  assert.equal((await invoke(mounted, '/history')).body.total, 1);
+
+  const quotaMounted = mount({
+    stream: repliesStream([
+      blockedReply,
+      { prompt: '重新澄清候选', questions: [{ question: '预算大约多少？', why: '决定选型', options: ['3 万', '8 万'] }], plan: [], acceptance: [] },
+    ]),
+  });
+  await invoke(quotaMounted, '/config', {
+    scope: 'global',
+    values: { questionMode: 'smart', maxQuestions: 0, maxRounds: 0, requireClarity: false, maxQuestionsPerRound: 3 },
+  }, { method: 'PUT' });
+  const blockedByQuota = await invoke(quotaMounted, '/refine', { rawText: '部署方案', sessionId: 's1' }, { method: 'POST' });
+  assert.equal(blockedByQuota.body.result.stage, 'blocked');
+  assert.equal(quotaMounted.calls.llm.length, 1);
+  const reclarified = await invoke(quotaMounted, '/refine', {
+    rawText: '部署方案', sessionId: 's1', draftId: blockedByQuota.body.draftId, reclarify: true,
+  }, { method: 'POST' });
+  assert.equal(reclarified.status, 200);
+  assert.equal(quotaMounted.calls.llm.length, 2);
+  assert.match(promptOf(quotaMounted.calls.llm[1]), /【用户主动要求继续澄清】/);
+  assert.equal(reclarified.body.result.stage, 'clarifying');
+  assert.equal(reclarified.body.result.questions.length, 1);
+  assert.equal(reclarified.body.result.askedCount, 1);
+  assert.equal((await invoke(quotaMounted, '/history')).body.total, 0);
+});
+
+test('correction round uses same draft, preserves previous history until confirm, then records correction and provenance', async () => {
+  const replies = [
+    {
+      title: '旧版预算方案',
+      restatement: '用户预算 3 万，仅需 Windows。',
+      goal: '完成预算内方案。',
+      confirmed: [{ text: '预算 3 万', sources: ['raw'] }],
+      assumptions: [],
+      questions: [],
+      prompt: '旧版核心提示词',
+      plan: [{ title: '旧步骤', detail: '旧细节' }],
+      acceptance: ['旧验收标准'],
+    },
+    {
+      title: '修正预算方案',
+      restatement: '用户预算 8 万，仅需 Windows。',
+      goal: '完成 8 万预算内的 Windows 方案。',
+      confirmed: [{ text: '预算 8 万，仅需 Windows', sources: ['correction:1'] }],
+      assumptions: [{ text: '沿用现有企业邮箱', blocking: false, impact: '影响通知通道', fallback: '保留邮件配置占位' }],
+      questions: [],
+      prompt: '修正后的核心提示词',
+      plan: [{ title: '新步骤', detail: '新细节' }],
+      acceptance: ['新验收标准'],
+    },
+  ];
+  const mounted = mount({ stream: repliesStream(replies) });
+  const first = await invoke(mounted, '/refine', { rawText: '预算 3 万，只要 Windows', sessionId: 's1' }, { method: 'POST' });
+  assert.equal(first.body.result.ready, true);
+  assert.match(first.body.result.prompt, /^旧版核心提示词/);
+  assert.equal(first.body.historyId, first.body.draftId);
+  const draftId = first.body.draftId;
+  const correction = await invoke(mounted, '/refine', {
+    rawText: '预算 3 万，只要 Windows',
+    sessionId: 's1',
+    draftId,
+    correctionText: '预算不是 3 万，实际是 8 万',
+    rejectedItems: ['预算 3 万'],
+  }, { method: 'POST' });
+  assert.equal(correction.status, 200);
+  assert.equal(mounted.calls.llm.length, 2);
+  assert.match(promptOf(mounted.calls.llm[1]), /【用户纠错（来源 \[correction:1\]，最高优先级）】/);
+  assert.match(promptOf(mounted.calls.llm[1]), /上一轮需求理解：用户预算 3 万，仅需 Windows。/);
+  assert.match(promptOf(mounted.calls.llm[1]), /用户纠正说明：预算不是 3 万，实际是 8 万/);
+  assert.match(promptOf(mounted.calls.llm[1]), /预算 3 万/);
+  assert.equal(correction.body.result.ready, false);
+  assert.equal(correction.body.result.stage, 'confirming');
+  assert.equal(correction.body.result.prompt, '');
+  assert.equal(correction.body.pendingSaved, true);
+  assert.equal((await invoke(mounted, '/history')).body.total, 1);
+  const historyBeforeConfirm = (await invoke(mounted, '/history?sessionId=s1')).body.items[0];
+  assert.match(historyBeforeConfirm.result.prompt, /^旧版核心提示词/);
+  const pending = await invoke(mounted, '/pending?sessionId=s1');
+  assert.equal(pending.body.pending.stage, 'confirming');
+  assert.equal(pending.body.pending.rounds.length, 1);
+  assert.equal(pending.body.pending.rounds[0].kind, 'correction');
+  assert.equal(pending.body.pending.rounds[0].correction, '预算不是 3 万，实际是 8 万');
+  assert.deepEqual(pending.body.pending.rounds[0].rejectedItems, ['预算 3 万']);
+  assert.equal(pending.body.pending.rounds[0].resolution, 'resolved');
+
+  const confirmed = await invoke(mounted, '/refine', {
+    rawText: '预算 3 万，只要 Windows',
+    sessionId: 's1',
+    draftId,
+    confirmUnderstanding: true,
+  }, { method: 'POST' });
+  assert.equal(confirmed.status, 200);
+  assert.equal(confirmed.body.result.ready, true);
+  assert.match(confirmed.body.result.prompt, /^修正后的核心提示词/);
+  assert.match(confirmed.body.result.prompt, /1\. 新步骤：新细节/);
+  assert.match(confirmed.body.result.prompt, /- 新验收标准/);
+  assert.deepEqual(confirmed.body.result.confirmed, [{ text: '预算 8 万，仅需 Windows', sources: ['correction:1'] }]);
+  assert.equal(confirmed.body.result.assumptions[0].blocking, false);
+  assert.equal(mounted.calls.llm.length, 2);
+  const history = await invoke(mounted, '/history?sessionId=s1');
+  assert.equal(history.body.total, 1);
+  assert.equal(history.body.items[0].id, draftId);
+  assert.match(history.body.items[0].result.prompt, /^修正后的核心提示词/);
+  assert.equal(history.body.items[0].rounds.length, 1);
+  assert.equal(history.body.items[0].rounds[0].kind, 'correction');
+  assert.equal((await invoke(mounted, '/pending?sessionId=s1')).body.pending, null);
+});
+
+test('answers are sent with stable source refs and unverifiable confirmed sources are downgraded to blocking assumptions', async () => {
+  const replies = [
+    {
+      title: '数据源确认',
+      restatement: '需要自动汇总数据。',
+      confirmed: [{ text: '需要自动汇总数据', sources: ['raw'] }],
+      questions: [{ question: '数据从哪里来？', why: '决定采集接口', options: ['财务系统导出', '手工表格'] }],
+      prompt: '首轮候选核心',
+      plan: [],
+      acceptance: [],
+    },
+    {
+      title: '数据源确认',
+      restatement: '从财务系统导出并生成周报。',
+      confirmed: [
+        { text: '数据来自财务系统', sources: ['answer:R1Q1'] },
+        { text: '需要支持手机端', sources: ['answer:R9Q9'] },
+      ],
+      assumptions: [{ text: '周报每周一生成', blocking: false, impact: '影响调度', fallback: '默认周一' }],
+      questions: [],
+      prompt: '最终核心提示词',
+      plan: [],
+      acceptance: [],
+    },
+  ];
+  const mounted = mount({ stream: repliesStream(replies) });
+  const first = await invoke(mounted, '/refine', { rawText: '汇总数据发周报', sessionId: 's1' }, { method: 'POST' });
+  assert.equal(first.body.result.ready, true);
+  assert.equal(first.body.result.questions.length, 1);
+  const draftId = first.body.draftId;
+  assert.equal(first.body.pendingSaved, true);
+  const second = await invoke(mounted, '/refine', {
+    rawText: '汇总数据发周报',
+    sessionId: 's1',
+    draftId,
+    askedSoFar: first.body.result.askedCount,
+    roundsUsed: first.body.result.roundsUsed,
+    answers: [{ question: '数据从哪里来？', answer: '财务系统导出' }],
+    finishNow: true,
+  }, { method: 'POST' });
+  assert.equal(second.status, 200);
+  assert.equal(second.body.result.ready, true);
+  assert.match(promptOf(mounted.calls.llm[1]), /\[answer:R1Q1\] 问：数据从哪里来？/);
+  assert.deepEqual(second.body.result.confirmed, [{ text: '数据来自财务系统', sources: ['answer:R1Q1'] }]);
+  assert.deepEqual(second.body.result.understood, ['数据来自财务系统']);
+  const downgraded = second.body.result.assumptions.find((item) => item && item.text === '需要支持手机端');
+  assert.ok(downgraded);
+  assert.equal(downgraded.blocking, true);
+  assert.match(downgraded.impact, /引用来源不存在/);
+  const history = await invoke(mounted, '/history?sessionId=s1');
+  assert.equal(history.body.total, 1);
+  assert.equal(history.body.items[0].rounds.length, 1);
+  assert.deepEqual(history.body.items[0].rounds[0].answers, [{ question: '数据从哪里来？', answer: '财务系统导出', ref: 'R1Q1' }]);
+  assert.equal((await invoke(mounted, '/pending?sessionId=s1')).body.pending, null);
 });

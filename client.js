@@ -48,6 +48,15 @@ window.__ModuleLoader__.load({
       'result.stated': '你已明确说出的要点',
       'result.assumptions': '待核实的假设',
       'result.assumptionsHint': '以下是模型为补全信息做的推断，不是你的原话。',
+      'result.assumptionBlocking': '阻塞：不确认无法可靠定方案',
+      'result.assumptionNonBlocking': '非阻塞：可按假设先推进',
+      'result.assumptionImpact': '影响：{text}',
+      'result.assumptionFallback': '临时处理：{text}',
+      'result.sourceRaw': '来自原始需求',
+      'result.sourceAnswer': '来自第 {round} 轮第 {question} 题回答',
+      'result.sourceCorrection': '来自你的纠错',
+      'result.sourceUnknown': '来源不可核对',
+      'result.sourceLabel': '来源',
       'result.questions': '需要你确认的问题',
       'result.questionsHint': '回答后重新生成，提示词和方案会更贴合你的真实需求；暂时跳过也可以。',
       'result.questionsClear': '关键信息已经足够，可以直接使用下方的提示词。',
@@ -60,6 +69,9 @@ window.__ModuleLoader__.load({
       'result.planHintPending': '部分步骤依赖上面尚未确认的问题；建议先确认再执行。',
       'result.planEmpty': '暂时没有可执行的步骤，请先确认上面的问题后重新生成。',
       'result.acceptance': '验收标准',
+      'result.planFold': '初步执行方案（{count} 步）',
+      'result.acceptanceFold': '验收标准（{count} 条）',
+      'result.promptIncludesExtras': '复制与填入已包含：执行步骤 {plan} 步、验收标准 {acceptance} 条',
       'result.generatedBy': '由 {model} 生成，请核对事实与假设后再使用。',
       'result.generatedByUnknown': '内容由模型生成，请核对事实与假设后再使用。',
       'history.title': '历史提示词',
@@ -94,6 +106,13 @@ window.__ModuleLoader__.load({
       'history.roundResolution.discardAll': '忽略全部问答',
       'history.roundResolution.regenerated': '重新生成',
       'history.roundResolution.resolved': '已解决',
+      'history.roundResolution.corrected': '已被纠错替代',
+      'history.roundKind.clarification': '自动澄清',
+      'history.roundKind.correction': '你的纠错',
+      'history.roundKind.reclarify': '继续澄清',
+      'history.roundCorrection': '你的纠正：{text}',
+      'history.roundRejected': '标记有误：{text}',
+      'history.continueCorrect': '纠正理解，继续澄清',
       'history.open': '查看提示词与方案',
       'history.loadError': '无法读取历史记录：{message}',
       'history.actionFailed': '操作失败：{message}',
@@ -121,8 +140,34 @@ window.__ModuleLoader__.load({
       'result.skippedQuestion': '已跳过（点击恢复）',
       'result.finishNow': '按当前回答直接生成（不再追问）',
       'result.discardAll': '忽略全部问答，按假设生成',
+      'result.confirmTitle': '请先确认需求理解',
+      'result.confirmHint': '请检查需求理解与假设；点击「理解正确」后才会采用最终提示词、方案与验收标准。',
+      'result.confirmYes': '理解正确，生成结果',
+      'result.confirmNo': '理解有误，纠正并重新澄清',
+      'result.blockedTitle': '还有阻塞性假设未确认',
+      'result.blockedHint': '还有 {count} 条阻塞性假设会影响方向或交付方案；可以继续澄清一轮，或明确接受假设后生成。',
+      'result.reclarify': '继续澄清一轮',
+      'result.acceptAssumptions': '接受假设并生成',
+      'result.correctTitle': '纠正模型的理解',
+      'result.correctHint': '说明哪里理解错了或补充真实情况；也可以先点条目上的「有误」。提交后会用同一草稿重新梳理。',
+      'result.correctPlaceholder': '例如：预算不是 3 万而是 8 万；实际只需要 Windows，不需要移动端……',
+      'result.correctSubmit': '提交纠正并重新澄清',
+      'result.correctCancel': '取消',
+      'result.rejectItem': '有误',
+      'result.rejectSelected': '已标记有误',
+      'result.questionDecision': '本轮未提问：{reason}',
+      'questionDecision.user_discard_all': '你选择了忽略全部问答直接生成',
+      'questionDecision.user_finish_now': '你选择了按当前回答直接生成',
+      'questionDecision.blocking_assumptions_unresolved': '仍有阻塞性假设未确认',
+      'questionDecision.first_pass_disabled': '首次整形不允许提问（配置覆盖）',
+      'questionDecision.mode_off': '提问强度已关闭',
+      'questionDecision.total_limit': '累计提问题数已用完',
+      'questionDecision.round_limit': '提问轮次已用完',
+      'questionDecision.no_budget': '当前没有可用提问预算',
+      'questionDecision.no_key_ambiguity': '模型判断没有需要澄清的关键歧义',
       'pending.title': '有上次未完成的澄清',
       'pending.desc': '「{text}」还有 {count} 个问题待回答，可继续上次澄清。',
+      'pending.confirmDesc': '「{text}」还有需求理解或假设等待你确认／纠正，可继续上次流程。',
       'pending.resume': '继续上次澄清',
       'pending.discard': '丢弃',
       'result.questionProgress': '已提问 {asked} / {max} 个 · 已用 {rounds} / {maxRounds} 轮 · 本轮最多 {perRound} 个',
@@ -131,6 +176,8 @@ window.__ModuleLoader__.load({
       'action.continueClarify': '带入回答，继续梳理',
       'action.continueSkip': '跳过已选问题，继续梳理',
       'action.regenerateClarify': '继续梳理',
+      'action.confirming': '正在确认…',
+      'toast.confirmed': '已确认理解并采用最终结果。',
       'config.title': '生成与提问配置',
       'config.subtitle': '控制模型能否提问、问题选项、题量上限与生成提示词的时机。',
       'config.scope.label': '配置范围',
@@ -146,9 +193,9 @@ window.__ModuleLoader__.load({
       'config.loadError': '无法读取配置：{message}',
       'config.saveError': '保存配置失败：{message}',
       'config.askFirst.label': '首次整形允许提问',
-      'config.askFirst.desc': '关闭后，首次生成不会向用户提问，直接输出提示词和方案；未确认信息只列为假设。',
+      'config.askFirst.desc': '关闭后，首次整形强制不提问并直接输出结果（覆盖提问强度）；仍可在结果页点「纠正理解」重新澄清。',
       'config.questionMode.label': '提问强度',
-      'config.questionMode.desc': '智能：按复杂度自行决定题数；强制用满：每轮必须把可用额度问满；关闭：不再提问。',
+      'config.questionMode.desc': '对自动澄清生效。智能：按复杂度自行决定题数；强制用满：每轮必须问满额度；关闭：不再自动提问。「纠正理解／继续澄清」由用户主动触发，单轮仍受每轮题数上限。',
       'config.questionMode.smart': '智能控题（默认）',
       'config.questionMode.max': '强制用满提问额度',
       'config.questionMode.off': '关闭提问',
@@ -161,7 +208,7 @@ window.__ModuleLoader__.load({
       'config.maxRounds.desc': '模型最多在几轮生成中提问；达到后不再追问，只生成最终内容。',
       'config.maxRounds.unit': '{count} 轮',
       'config.requireClarity.label': '理解确认前不生成提示词',
-      'config.requireClarity.desc': '开启后，只要模型仍有疑问就只返回澄清问题，不生成提示词与方案；回答、跳过或一键忽略后再继续。',
+      'config.requireClarity.desc': '开启后，有问题时先只提问；没有问题也停在待确认，只有你点「理解正确」或选择直接生成／忽略后才输出最终提示词与方案。',
       'config.scopeNote': '全局默认作用于所有未设置会话覆盖的会话；会话覆盖只影响当前会话，保存后立即生效。',
       'config.globalSummary': '全局默认：首次提问 {ask} · 强度 {mode} · 累计 {max} 题 / 每轮 {perRound} 题 / 最多 {rounds} 轮 · 确认前不生成 {gate}',
       'config.sessionSummary': '当前会话：{summary}',
@@ -207,6 +254,15 @@ window.__ModuleLoader__.load({
       'result.stated': 'What you explicitly said',
       'result.assumptions': 'Assumptions to verify',
       'result.assumptionsHint': 'The model inferred these to fill gaps; they are not your words.',
+      'result.assumptionBlocking': 'Blocking: cannot choose a reliable plan without confirming',
+      'result.assumptionNonBlocking': 'Non-blocking: can proceed on this assumption',
+      'result.assumptionImpact': 'Impact: {text}',
+      'result.assumptionFallback': 'Temporary handling: {text}',
+      'result.sourceRaw': 'From original request',
+      'result.sourceAnswer': 'From round {round}, answer {question}',
+      'result.sourceCorrection': 'From your correction',
+      'result.sourceUnknown': 'Unverifiable source',
+      'result.sourceLabel': 'Source',
       'result.questions': 'Questions for you',
       'result.questionsHint': 'Answer and regenerate for a closer fit. You can also skip them for now.',
       'result.questionsClear': 'There is enough to work with. Use the prompt below.',
@@ -219,6 +275,9 @@ window.__ModuleLoader__.load({
       'result.planHintPending': 'Some steps depend on unanswered questions above. Confirm those first.',
       'result.planEmpty': 'No actionable steps yet. Confirm the questions above and generate again.',
       'result.acceptance': 'Acceptance criteria',
+      'result.planFold': 'Suggested plan ({count} steps)',
+      'result.acceptanceFold': 'Acceptance criteria ({count})',
+      'result.promptIncludesExtras': 'Copy and insert include {plan} execution steps and {acceptance} acceptance criteria',
       'result.generatedBy': 'Generated by {model}. Check facts and assumptions before use.',
       'result.generatedByUnknown': 'Generated by a model. Check facts and assumptions before use.',
       'history.title': 'Prompt history',
@@ -253,6 +312,13 @@ window.__ModuleLoader__.load({
       'history.roundResolution.discardAll': 'Ignored all answers',
       'history.roundResolution.regenerated': 'Regenerated',
       'history.roundResolution.resolved': 'Resolved',
+      'history.roundResolution.corrected': 'Replaced by a correction',
+      'history.roundKind.clarification': 'Auto clarification',
+      'history.roundKind.correction': 'Your correction',
+      'history.roundKind.reclarify': 'Continue clarifying',
+      'history.roundCorrection': 'Your correction: {text}',
+      'history.roundRejected': 'Marked wrong: {text}',
+      'history.continueCorrect': 'Correct understanding and continue',
       'history.open': 'View prompt and plan',
       'history.loadError': 'Could not load history: {message}',
       'history.actionFailed': 'Action failed: {message}',
@@ -280,8 +346,34 @@ window.__ModuleLoader__.load({
       'result.skippedQuestion': 'Skipped (click to restore)',
       'result.finishNow': 'Generate now with current answers (no more questions)',
       'result.discardAll': 'Ignore all answers and generate from assumptions',
+      'result.confirmTitle': 'Confirm what was understood',
+      'result.confirmHint': 'Review the understanding and assumptions. The final prompt, plan, and acceptance criteria are released only after you confirm.',
+      'result.confirmYes': 'Understanding is right — generate',
+      'result.confirmNo': 'Something is wrong — correct and clarify',
+      'result.blockedTitle': 'Blocking assumptions are still unconfirmed',
+      'result.blockedHint': '{count} blocking assumption(s) affect direction or delivery. Clarify one more round, or explicitly accept them before generating.',
+      'result.reclarify': 'Clarify one more round',
+      'result.acceptAssumptions': 'Accept assumptions and generate',
+      'result.correctTitle': 'Correct the model’s understanding',
+      'result.correctHint': 'Explain what is wrong or add the real facts; you can also mark items “wrong” above. The same draft will be re-shaped.',
+      'result.correctPlaceholder': 'For example: the budget is 80k, not 30k; only Windows is needed, not mobile…',
+      'result.correctSubmit': 'Submit correction and clarify again',
+      'result.correctCancel': 'Cancel',
+      'result.rejectItem': 'Wrong',
+      'result.rejectSelected': 'Marked wrong',
+      'result.questionDecision': 'No questions this round: {reason}',
+      'questionDecision.user_discard_all': 'You chose to ignore all answers and generate',
+      'questionDecision.user_finish_now': 'You chose to generate with current answers',
+      'questionDecision.blocking_assumptions_unresolved': 'Blocking assumptions remain unresolved',
+      'questionDecision.first_pass_disabled': 'First-pass questions are disabled in settings',
+      'questionDecision.mode_off': 'Question intensity is off',
+      'questionDecision.total_limit': 'The cumulative question limit is exhausted',
+      'questionDecision.round_limit': 'The question round limit is exhausted',
+      'questionDecision.no_budget': 'No question budget is available',
+      'questionDecision.no_key_ambiguity': 'The model found no key ambiguity to clarify',
       'pending.title': 'Unfinished clarification from last time',
       'pending.desc': '“{text}” still has {count} unanswered questions. Continue where you left off.',
+      'pending.confirmDesc': '“{text}” still needs your confirmation or correction. Continue where you left off.',
       'pending.resume': 'Continue last clarification',
       'pending.discard': 'Discard',
       'result.questionProgress': '{asked} of {max} questions · {rounds} of {maxRounds} rounds · up to {perRound} this round',
@@ -290,6 +382,8 @@ window.__ModuleLoader__.load({
       'action.continueClarify': 'Continue with answers',
       'action.continueSkip': 'Continue with skipped questions',
       'action.regenerateClarify': 'Continue shaping',
+      'action.confirming': 'Confirming…',
+      'toast.confirmed': 'Understanding confirmed; final result adopted.',
       'config.title': 'Generation and questioning',
       'config.subtitle': 'Control whether the model may ask, question options, question limits, and when a prompt is generated.',
       'config.scope.label': 'Scope',
@@ -305,9 +399,9 @@ window.__ModuleLoader__.load({
       'config.loadError': 'Could not load settings: {message}',
       'config.saveError': 'Could not save settings: {message}',
       'config.askFirst.label': 'Allow questions on first pass',
-      'config.askFirst.desc': 'When off, the first pass asks no questions and directly produces the prompt and plan; unknowns stay as assumptions.',
+      'config.askFirst.desc': 'When off, the first shaping pass forces zero questions and outputs a result directly (overrides intensity). You can still use “Correct understanding” to clarify again.',
       'config.questionMode.label': 'Question intensity',
-      'config.questionMode.desc': 'Smart: the model chooses the count by complexity; Force full: use the entire available budget each round; Off: no more questions.',
+      'config.questionMode.desc': 'Applies to automatic clarification. Smart chooses by complexity; Force full requires the round budget to be used; Off disables automatic questions. User-triggered correction or extra clarification still uses one round capped by the per-round limit.',
       'config.questionMode.smart': 'Smart (default)',
       'config.questionMode.max': 'Force full question budget',
       'config.questionMode.off': 'Disable questions',
@@ -320,7 +414,7 @@ window.__ModuleLoader__.load({
       'config.maxRounds.desc': 'How many generation rounds may ask questions; once reached the model only produces the final content.',
       'config.maxRounds.unit': '{count}',
       'config.requireClarity.label': 'No prompt until doubts are resolved',
-      'config.requireClarity.desc': 'When on, the model only returns questions while doubts remain and withholds the prompt and plan until they are answered, skipped, or ignored.',
+      'config.requireClarity.desc': 'When on, questions are asked first when any exist; even with zero questions the flow stops for your confirmation. The final prompt and plan are released only after you confirm or explicitly choose generate/ignore now.',
       'config.scopeNote': 'Global defaults apply to sessions without overrides; session overrides affect only that session and apply immediately.',
       'config.globalSummary': 'Global: first-pass questions {ask} · mode {mode} · total {max} / per round {perRound} / rounds {rounds} · clarify gate {gate}',
       'config.sessionSummary': 'This session: {summary}',
@@ -395,6 +489,28 @@ window.__ModuleLoader__.load({
 .rc-list{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:4px;font-size:13px;line-height:1.65;}
 .rc-list li::marker{color:var(--dsw-alias-label-tertiary);}
 .rc-assumptions{background:var(--dsw-alias-bg-base);border-left:3px solid var(--dsw-alias-brand-primary);}
+.rc-section-head-actions{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;}
+.rc-confirmed-list,.rc-assumption-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;}
+.rc-confirmed-item,.rc-assumption-item{display:flex;flex-direction:column;gap:3px;padding:8px 9px;border-radius:8px;background:var(--dsw-alias-bg-base);border:1px solid var(--dsw-alias-border-l1);}
+.rc-item-main{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;font-size:13px;line-height:1.65;}
+.rc-item-text{min-width:0;flex:1;overflow-wrap:anywhere;}
+.rc-source-badges{display:flex;flex-wrap:wrap;gap:4px;margin-top:2px;}
+.rc-source-badge{font-size:11px;line-height:1.45;padding:1px 6px;border-radius:5px;background:var(--dsw-alias-bg-elevated,rgba(127,127,127,.1));color:var(--dsw-alias-label-secondary);}
+.rc-assumption-blocking{border-left:3px solid var(--dsw-alias-state-warning-primary,#d97706);}
+.rc-assumption-ok{border-left:3px solid var(--dsw-alias-state-business-primary);}
+.rc-badge{display:inline-block;font-size:11px;font-weight:600;line-height:1.5;padding:1px 6px;border-radius:5px;margin-right:6px;vertical-align:1px;}
+.rc-badge-blocking{background:var(--dsw-alias-state-warning-primary,#d97706);color:#fff;}
+.rc-badge-muted{background:var(--dsw-alias-bg-elevated,rgba(127,127,127,.14));color:var(--dsw-alias-label-secondary);}
+.rc-assumption-meta{font-size:12px;line-height:1.55;color:var(--dsw-alias-label-secondary);overflow-wrap:anywhere;}
+.rc-reject-btn{flex:none;font-size:11px;line-height:1.5;padding:2px 7px;border-radius:6px;border:1px solid var(--dsw-alias-border-l2);background:transparent;color:var(--dsw-alias-label-secondary);cursor:pointer;}
+.rc-reject-btn:hover{border-color:var(--dsw-alias-state-error-primary);color:var(--dsw-alias-state-error-primary);}
+.rc-reject-active{border-color:var(--dsw-alias-state-error-primary);background:var(--dsw-alias-state-error-primary);color:#fff;}
+.rc-inline-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px;}
+.rc-correction-card{margin:0;border-color:var(--dsw-alias-state-business-primary);}
+.rc-correction-textarea{width:100%;box-sizing:border-box;margin-top:8px;min-height:88px;padding:9px 10px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font:inherit;font-size:13px;line-height:1.65;resize:vertical;}
+.rc-correction-textarea:focus{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px;}
+.rc-decision-note{margin:8px 0 0;font-size:12px;line-height:1.55;color:var(--dsw-alias-label-secondary);}
+.rc-blocked-card{border-left:3px solid var(--dsw-alias-state-warning-primary,#d97706);background:var(--dsw-alias-bg-base);}
 .rc-question{display:flex;flex-direction:column;gap:6px;padding:10px 0;border-top:1px solid var(--dsw-alias-border-l1);}
 .rc-question:first-of-type{border-top:0;padding-top:0;}
 .rc-question-title{font-size:13px;font-weight:500;line-height:1.6;}
@@ -409,6 +525,15 @@ window.__ModuleLoader__.load({
 .rc-section-head h3{margin:0;}
 .rc-prompt{margin:0;padding:12px 14px;max-height:300px;overflow:auto;border:1px solid var(--dsw-alias-border-l1);border-radius:10px;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace;font-size:12.5px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;}
 .rc-prompt:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:-1px;}
+.rc-included-hint{margin:8px 0 0;font-size:11.5px;line-height:1.55;color:var(--dsw-alias-label-tertiary);}
+.rc-secondary-card{padding:0;overflow:hidden;}
+.rc-fold-item + .rc-fold-item{border-top:1px solid var(--dsw-alias-border-l1);}
+.rc-fold-summary{cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 14px;font-size:13px;font-weight:600;line-height:1.55;color:var(--dsw-alias-label-primary);user-select:none;}
+.rc-fold-summary::-webkit-details-marker{display:none;}
+.rc-fold-summary::after{content:'▸';flex:none;font-size:12px;color:var(--dsw-alias-label-tertiary);transition:transform .15s ease;}
+.rc-fold-item[open] > .rc-fold-summary::after{transform:rotate(90deg);}
+.rc-fold-summary:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:-2px;border-radius:8px;}
+.rc-fold-body{padding:0 14px 13px;}
 .rc-plan{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px;}
 .rc-plan-item{display:flex;gap:10px;align-items:flex-start;}
 .rc-step-no{flex:none;display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;margin-top:1px;border-radius:50%;background:var(--dsw-alias-button-ghost-active-fill);color:var(--dsw-alias-brand-primary);font-size:12px;font-weight:600;}
@@ -682,6 +807,23 @@ window.__ModuleLoader__.load({
     }
 
     let lastKnownSessionId = '';
+    let queuedHistoryResume = null;
+    const historyResumeListeners = new Set();
+    function queueHistoryResume(payload) {
+      queuedHistoryResume = payload;
+      for (const listener of [...historyResumeListeners]) {
+        try {
+          listener();
+        } catch {
+          // Ignore closed slots; a remount will consume the queued request.
+        }
+      }
+    }
+    function takeQueuedHistoryResume() {
+      const value = queuedHistoryResume;
+      queuedHistoryResume = null;
+      return value;
+    }
     const configListeners = new Set();
     let configRevision = 0;
     function notifyConfigChanged() {
@@ -1090,6 +1232,9 @@ window.__ModuleLoader__.load({
             const answers = Array.isArray(round && round.answers) ? round.answers : [];
             const skippedQuestions = Array.isArray(round && round.skippedQuestions) ? round.skippedQuestions : [];
             const roundNumber = round && Number.isInteger(round.round) ? round.round : roundIndex + 1;
+            const kind = round && typeof round.kind === 'string' ? round.kind : 'clarification';
+            const kindKey = `history.roundKind.${kind}`;
+            const kindLabel = t(kindKey);
             const resolutionKey = round && round.resolution ? `history.roundResolution.${round.resolution}` : 'history.roundResolution.open';
             const resolutionLabel = t(resolutionKey);
             return h(
@@ -1098,9 +1243,15 @@ window.__ModuleLoader__.load({
               h(
                 'div',
                 { className: 'rc-round-head' },
-                h('span', null, t('history.round', { round: roundNumber })),
+                h('span', null, `${t('history.round', { round: roundNumber })}${kind !== 'clarification' && kindLabel !== kindKey ? ` · ${kindLabel}` : ''}`),
                 h('span', { className: 'rc-round-resolution' }, resolutionLabel === resolutionKey ? resolutionLabel : t(resolutionKey)),
               ),
+              round && typeof round.correction === 'string' && round.correction.trim()
+                ? h('div', { className: 'rc-round-answer' }, t('history.roundCorrection', { text: round.correction.trim() }))
+                : null,
+              round && Array.isArray(round.rejectedItems) && round.rejectedItems.length > 0
+                ? h('div', { className: 'rc-round-why' }, t('history.roundRejected', { text: round.rejectedItems.join('；') }))
+                : null,
               questions.map((question, questionIndex) => {
                 const text = String(question && question.question !== undefined ? question.question : question);
                 const why = question && typeof question.why === 'string' ? question.why : '';
@@ -1139,19 +1290,82 @@ window.__ModuleLoader__.load({
       const {
         t, result, mode, questions, answers, onAnswerChange, onPickOption, onSkipQuestion, skipped,
         onFinishNow, onDiscardAll, finishNowDisabled, ignoreDisabled, onCopy, copied, onFill, allowFill, idPrefix,
+        onConfirmUnderstanding, onAcceptAssumptions, onReclarify, onStartCorrection, correcting,
+        correctionText, onCorrectionTextChange, onSubmitCorrection, onCancelCorrection, canSubmitCorrection,
+        rejectedKeys, onToggleReject,
       } = props;
       const interactive = mode === 'live';
       const qs = Array.isArray(questions) ? questions : (Array.isArray(result.questions) ? result.questions : []);
       const isReady = result.ready !== false;
+      const stage = result.stage || (!isReady ? (qs.length > 0 ? 'clarifying' : 'confirming') : 'ready');
       const sections = [];
+      const rejectedMap = rejectedKeys && typeof rejectedKeys === 'object' ? rejectedKeys : {};
+      const canCorrect = interactive && typeof onStartCorrection === 'function';
+      const sourceLabel = (source) => {
+        if (source === 'raw') return t('result.sourceRaw');
+        const answerMatch = /^answer:R(\d+)Q(\d+)$/.exec(String(source || ''));
+        if (answerMatch) return t('result.sourceAnswer', { round: answerMatch[1], question: answerMatch[2] });
+        if (/^correction:/.test(String(source || ''))) return t('result.sourceCorrection');
+        return t('result.sourceUnknown');
+      };
+      const rejectButton = (key, text) => {
+        if (!interactive || typeof onToggleReject !== 'function') return null;
+        const active = rejectedMap[key] === true;
+        return h('button', {
+          type: 'button',
+          className: `rc-reject-btn${active ? ' rc-reject-active' : ''}`,
+          'aria-pressed': active ? 'true' : 'false',
+          disabled: ignoreDisabled,
+          onClick: () => onToggleReject(key, text),
+        }, active ? t('result.rejectSelected') : t('result.rejectItem'));
+      };
 
-      if (result.restatement || result.goal || (result.understood && result.understood.length > 0)) {
-        const children = [h('h3', { key: 'title' }, t('result.understanding'))];
+      const confirmedList = Array.isArray(result.confirmed) && result.confirmed.length > 0 ? result.confirmed : null;
+      if (result.restatement || result.goal || confirmedList || (result.understood && result.understood.length > 0)) {
+        const children = [h(
+          'div',
+          { key: 'head', className: 'rc-section-head-actions' },
+          h('h3', null, t('result.understanding')),
+          canCorrect
+            ? h('button', { type: 'button', className: 'rc-btn rc-btn-small', disabled: ignoreDisabled, onClick: onStartCorrection }, t('result.confirmNo'))
+            : null,
+        )];
         if (result.restatement) children.push(h('p', { key: 'restatement', className: 'rc-p' }, result.restatement));
         if (result.goal && result.goal !== result.restatement) {
           children.push(h('div', { key: 'goal', className: 'rc-goal' }, h('b', null, t('result.goal')), h('span', null, result.goal)));
         }
-        if (result.understood && result.understood.length > 0) {
+        if (confirmedList) {
+          children.push(h(
+            'div',
+            { key: 'stated', style: { marginTop: '10px' } },
+            h('div', { className: 'rc-mini-label' }, t('result.stated')),
+            h(
+              'ul',
+              { className: 'rc-confirmed-list' },
+              confirmedList.map((item, index) => {
+                const textValue = item && typeof item.text === 'string' ? item.text : String(item || '');
+                const sources = item && Array.isArray(item.sources) ? item.sources : [];
+                return h(
+                  'li',
+                  { key: `confirmed-${index}`, className: 'rc-confirmed-item' },
+                  h(
+                    'div',
+                    { className: 'rc-item-main' },
+                    h('span', { className: 'rc-item-text' }, textValue),
+                    rejectButton(`confirmed:${index}`, textValue),
+                  ),
+                  sources.length > 0
+                    ? h(
+                      'div',
+                      { className: 'rc-source-badges' },
+                      sources.map((source, sourceIndex) => h('span', { key: sourceIndex, className: 'rc-source-badge' }, sourceLabel(source))),
+                    )
+                    : null,
+                );
+              }),
+            ),
+          ));
+        } else if (result.understood && result.understood.length > 0) {
           children.push(h(
             'div',
             { key: 'stated', style: { marginTop: '10px' } },
@@ -1168,17 +1382,150 @@ window.__ModuleLoader__.load({
           { key: 'assumptions', className: 'rc-card rc-assumptions' },
           h('h3', null, t('result.assumptions')),
           h('p', { className: 'rc-subhint' }, t('result.assumptionsHint')),
-          renderList(result.assumptions),
+          h(
+            'ul',
+            { className: 'rc-assumption-list' },
+            result.assumptions.map((item, index) => {
+              if (!item || typeof item !== 'object') {
+                const textValue = String(item || '');
+                return h(
+                  'li',
+                  { key: `assumption-${index}`, className: 'rc-assumption-item rc-assumption-ok' },
+                  h(
+                    'div',
+                    { className: 'rc-item-main' },
+                    h('span', { className: 'rc-item-text' }, textValue),
+                    rejectButton(`assumption:${index}`, textValue),
+                  ),
+                );
+              }
+              const textValue = String(item.text || '');
+              const blocking = item.blocking === true;
+              return h(
+                'li',
+                { key: `assumption-${index}`, className: `rc-assumption-item ${blocking ? 'rc-assumption-blocking' : 'rc-assumption-ok'}` },
+                h(
+                  'div',
+                  { className: 'rc-item-main' },
+                  h(
+                    'span',
+                    { className: 'rc-item-text' },
+                    h('span', { className: `rc-badge ${blocking ? 'rc-badge-blocking' : 'rc-badge-muted'}` }, blocking ? t('result.assumptionBlocking') : t('result.assumptionNonBlocking')),
+                    textValue,
+                  ),
+                  rejectButton(`assumption:${index}`, textValue),
+                ),
+                item.impact ? h('div', { className: 'rc-assumption-meta' }, t('result.assumptionImpact', { text: item.impact })) : null,
+                item.fallback ? h('div', { className: 'rc-assumption-meta' }, t('result.assumptionFallback', { text: item.fallback })) : null,
+              );
+            }),
+          ),
+          result.assumptionWarning
+            ? h('p', { key: 'assumption-warning', className: 'rc-decision-note', role: 'status' }, result.assumptionWarning)
+            : null,
         ));
       }
 
-      if (!isReady) {
-        sections.push(h(
+      const correctionCard = correcting && interactive
+        ? h(
           'div',
-          { key: 'gate', className: 'rc-card rc-gate-card', role: 'status' },
-          h('h3', null, t('result.clarifyTitle')),
-          h('p', { className: 'rc-p' }, t('result.clarifyHint')),
-        ));
+          { key: 'correction', className: 'rc-card rc-correction-card' },
+          h('h3', null, t('result.correctTitle')),
+          h('p', { className: 'rc-subhint' }, t('result.correctHint')),
+          h('textarea', {
+            className: 'rc-correction-textarea',
+            value: correctionText || '',
+            maxLength: MAX_ANSWER,
+            disabled: ignoreDisabled,
+            placeholder: t('result.correctPlaceholder'),
+            'aria-label': t('result.correctTitle'),
+            onChange: (event) => onCorrectionTextChange && onCorrectionTextChange(event.target.value),
+          }),
+          h(
+            'div',
+            { className: 'rc-inline-actions' },
+            h('button', {
+              type: 'button',
+              className: 'rc-btn rc-btn-small rc-btn-primary',
+              disabled: ignoreDisabled || !canSubmitCorrection,
+              onClick: onSubmitCorrection,
+            }, ignoreDisabled ? t('action.generating') : t('result.correctSubmit')),
+            h('button', {
+              type: 'button',
+              className: 'rc-btn rc-btn-small',
+              disabled: ignoreDisabled,
+              onClick: onCancelCorrection,
+            }, t('result.correctCancel')),
+          ),
+        )
+        : null;
+
+      if (!isReady) {
+        if (stage === 'confirming') {
+          sections.push(h(
+            'div',
+            { key: 'gate', className: 'rc-card rc-gate-card', role: 'status' },
+            h('h3', null, t('result.confirmTitle')),
+            h('p', { className: 'rc-p' }, t('result.confirmHint')),
+            h(
+              'div',
+              { className: 'rc-inline-actions' },
+              typeof onConfirmUnderstanding === 'function'
+                ? h('button', {
+                  type: 'button',
+                  className: 'rc-btn rc-btn-small rc-btn-primary',
+                  disabled: ignoreDisabled,
+                  onClick: onConfirmUnderstanding,
+                }, ignoreDisabled ? t('action.confirming') : t('result.confirmYes'))
+                : null,
+              canCorrect && !correcting
+                ? h('button', { type: 'button', className: 'rc-btn rc-btn-small', disabled: ignoreDisabled, onClick: onStartCorrection }, t('result.confirmNo'))
+                : null,
+            ),
+          ));
+        } else if (stage === 'blocked') {
+          sections.push(h(
+            'div',
+            { key: 'gate', className: 'rc-card rc-blocked-card', role: 'status' },
+            h('h3', null, t('result.blockedTitle')),
+            h('p', { className: 'rc-p' }, t('result.blockedHint', {
+              count: result.blockingAssumptionCount ?? (result.questionDecision && result.questionDecision.blockingAssumptions) ?? 0,
+            })),
+            h(
+              'div',
+              { className: 'rc-inline-actions' },
+              typeof onReclarify === 'function'
+                ? h('button', {
+                  type: 'button',
+                  className: 'rc-btn rc-btn-small rc-btn-primary',
+                  disabled: ignoreDisabled,
+                  onClick: onReclarify,
+                }, t('result.reclarify'))
+                : null,
+              typeof onAcceptAssumptions === 'function'
+                ? h('button', {
+                  type: 'button',
+                  className: 'rc-btn rc-btn-small',
+                  disabled: ignoreDisabled,
+                  onClick: onAcceptAssumptions,
+                }, t('result.acceptAssumptions'))
+                : null,
+              canCorrect && !correcting
+                ? h('button', { type: 'button', className: 'rc-btn rc-btn-small', disabled: ignoreDisabled, onClick: onStartCorrection }, t('result.confirmNo'))
+                : null,
+            ),
+          ));
+        } else {
+          sections.push(h(
+            'div',
+            { key: 'gate', className: 'rc-card rc-gate-card', role: 'status' },
+            h('h3', null, t('result.clarifyTitle')),
+            h('p', { className: 'rc-p' }, t('result.clarifyHint')),
+            canCorrect && !correcting
+              ? h('div', { className: 'rc-inline-actions' }, h('button', { type: 'button', className: 'rc-btn rc-btn-small', disabled: ignoreDisabled, onClick: onStartCorrection }, t('result.confirmNo')))
+              : null,
+          ));
+        }
       }
 
       const questionChildren = [h('h3', { key: 'title' }, t('result.questions'))];
@@ -1302,9 +1649,19 @@ window.__ModuleLoader__.load({
           ));
         }
       } else {
-        questionChildren.push(h('p', { key: 'clear', className: 'rc-ok' }, t('result.questionsClear')));
+        questionChildren.push(h('p', { key: 'clear', className: 'rc-ok' }, t(isReady ? 'result.questionsClear' : 'result.questions')));
       }
-      sections.push(h('div', { key: 'questions', className: 'rc-card' }, questionChildren));
+      if (qs.length > 0 || isReady || stage === 'clarifying') {
+        sections.push(h('div', { key: 'questions', className: 'rc-card' }, questionChildren));
+      }
+      if (isReady && result.questionDecision && typeof result.questionDecision.reason === 'string') {
+        const reasonKey = `questionDecision.${result.questionDecision.reason}`;
+        const reasonText = t(reasonKey);
+        if (result.questionDecision.reason !== 'asked' && reasonText !== reasonKey) {
+          sections.push(h('p', { key: 'question-decision', className: 'rc-decision-note' }, t('result.questionDecision', { reason: reasonText })));
+        }
+      }
+      if (correctionCard) sections.push(correctionCard);
 
       if (!isReady) return h('div', { className: 'rc-result' }, sections);
 
@@ -1315,7 +1672,12 @@ window.__ModuleLoader__.load({
       if (typeof onFill === 'function' && allowFill !== false) {
         promptButtons.push(h('button', { key: 'fill', type: 'button', className: 'rc-btn rc-btn-small rc-btn-primary', onClick: onFill }, t('action.fill')));
       }
-      sections.push(h(
+      const steps = Array.isArray(result.plan) ? result.plan : [];
+      const acceptanceItems = Array.isArray(result.acceptance) ? result.acceptance : [];
+      const displayPrompt = typeof result.promptCore === 'string' && result.promptCore.trim()
+        ? result.promptCore
+        : (result.prompt || '');
+      const promptCard = h(
         'div',
         { key: 'prompt', className: 'rc-card' },
         h(
@@ -1324,49 +1686,72 @@ window.__ModuleLoader__.load({
           h('h3', null, t('result.prompt')),
           promptButtons.length > 0 ? h('div', { className: 'rc-actions rc-head-actions' }, promptButtons) : null,
         ),
-        h('pre', { className: 'rc-prompt', tabIndex: 0 }, result.prompt || ''),
-      ));
+        h('pre', { className: 'rc-prompt', tabIndex: 0 }, displayPrompt),
+        steps.length > 0 || acceptanceItems.length > 0
+          ? h('p', { className: 'rc-included-hint' }, t('result.promptIncludesExtras', { plan: steps.length, acceptance: acceptanceItems.length }))
+          : null,
+      );
 
-      const steps = Array.isArray(result.plan) ? result.plan : [];
-      sections.push(h(
+      const secondaryCard = h(
         'div',
-        { key: 'plan', className: 'rc-card' },
-        h('h3', null, t('result.plan')),
-        h('p', { className: 'rc-subhint' }, qs.length > 0 ? t('result.planHintPending') : t('result.planHint')),
-        steps.length > 0
+        { key: 'secondary', className: 'rc-card rc-secondary-card' },
+        h(
+          'details',
+          { key: 'plan', className: 'rc-fold-item' },
+          h('summary', { className: 'rc-fold-summary' }, t('result.planFold', { count: steps.length })),
+          h(
+            'div',
+            { className: 'rc-fold-body' },
+            h('p', { className: 'rc-subhint' }, qs.length > 0 ? t('result.planHintPending') : t('result.planHint')),
+            steps.length > 0
+              ? h(
+                'ol',
+                { className: 'rc-plan' },
+                steps.map((step, index) => h(
+                  'li',
+                  { key: index, className: 'rc-plan-item' },
+                  h('span', { className: 'rc-step-no', 'aria-hidden': true }, String(index + 1)),
+                  h(
+                    'div',
+                    { className: 'rc-step-body' },
+                    h('span', { className: 'rc-step-title' }, step.title || ''),
+                    step.detail ? h('span', { className: 'rc-step-detail' }, step.detail) : null,
+                  ),
+                )),
+              )
+              : h('p', { className: 'rc-ok' }, t('result.planEmpty')),
+          ),
+        ),
+        acceptanceItems.length > 0
           ? h(
-            'ol',
-            { className: 'rc-plan' },
-            steps.map((step, index) => h(
-              'li',
-              { key: index, className: 'rc-plan-item' },
-              h('span', { className: 'rc-step-no', 'aria-hidden': true }, String(index + 1)),
+            'details',
+            { key: 'acceptance', className: 'rc-fold-item' },
+            h('summary', { className: 'rc-fold-summary' }, t('result.acceptanceFold', { count: acceptanceItems.length })),
+            h(
+              'div',
+              { className: 'rc-fold-body' },
               h(
-                'div',
-                { className: 'rc-step-body' },
-                h('span', { className: 'rc-step-title' }, step.title || ''),
-                step.detail ? h('span', { className: 'rc-step-detail' }, step.detail) : null,
+                'ul',
+                { className: 'rc-check-list' },
+                acceptanceItems.map((item, index) => h(
+                  'li',
+                  { key: index, className: 'rc-check-item' },
+                  h('span', { className: 'rc-check-mark', 'aria-hidden': true }, '✓'),
+                  h('span', null, item),
+                )),
               ),
-            )),
+            ),
           )
-          : h('p', { className: 'rc-ok' }, t('result.planEmpty')),
-      ));
+          : null,
+      );
+      sections.push(secondaryCard);
+      sections.push(promptCard);
 
-      if (result.acceptance && result.acceptance.length > 0) {
+      if (canCorrect) {
         sections.push(h(
           'div',
-          { key: 'acceptance', className: 'rc-card' },
-          h('h3', null, t('result.acceptance')),
-          h(
-            'ul',
-            { className: 'rc-check-list' },
-            result.acceptance.map((item, index) => h(
-              'li',
-              { key: index, className: 'rc-check-item' },
-              h('span', { className: 'rc-check-mark', 'aria-hidden': true }, '✓'),
-              h('span', null, item),
-            )),
-          ),
+          { key: 'correct-footer', className: 'rc-inline-actions' },
+          h('button', { type: 'button', className: 'rc-btn rc-btn-small', disabled: ignoreDisabled, onClick: onStartCorrection }, t('result.confirmNo')),
         ));
       }
 
@@ -1475,6 +1860,10 @@ window.__ModuleLoader__.load({
       const [status, setStatus] = useState('idle');
       const [result, setResult] = useState(null);
       const [pending, setPending] = useState(null);
+      const [correcting, setCorrecting] = useState(false);
+      const [correctionText, setCorrectionText] = useState('');
+      const [rejectedKeys, setRejectedKeys] = useState({});
+      const [confirming, setConfirming] = useState(false);
       const [error, setError] = useState('');
       const [copyKey, setCopyKey] = useState('');
       const [toast, setToast] = useState('');
@@ -1522,6 +1911,36 @@ window.__ModuleLoader__.load({
 
       useEffect(() => {
         if (typeof sessionId === 'string' && sessionId.trim()) lastKnownSessionId = sessionId.trim();
+      }, [sessionId]);
+
+      useEffect(() => {
+        const applyQueuedResume = () => {
+          const queued = takeQueuedHistoryResume();
+          if (!queued || !queued.result) return;
+          if (queued.sessionId && typeof sessionId === 'string' && sessionId && queued.sessionId !== sessionId) return;
+          setTab('generate');
+          setRaw(String(queued.rawText || '').slice(0, MAX_INPUT));
+          setResult({
+            ...queued.result,
+            draftId: typeof queued.result.draftId === 'string' && queued.result.draftId ? queued.result.draftId : queued.id,
+          });
+          setAnswers({});
+          setSkipped({});
+          setStatus('success');
+          setError('');
+          setCopyKey('');
+          setCorrecting(true);
+          setCorrectionText('');
+          setRejectedKeys({});
+          setPending(null);
+          setConfirming(false);
+          setOpen(true);
+        };
+        historyResumeListeners.add(applyQueuedResume);
+        applyQueuedResume();
+        return () => {
+          historyResumeListeners.delete(applyQueuedResume);
+        };
       }, [sessionId]);
 
       useEffect(() => {
@@ -1643,6 +2062,10 @@ window.__ModuleLoader__.load({
           setResult(null);
           setAnswers({});
           setSkipped({});
+          setCorrecting(false);
+          setCorrectionText('');
+          setRejectedKeys({});
+          setConfirming(false);
           setStatus('idle');
           setError('');
           setCopyKey('');
@@ -1686,6 +2109,10 @@ window.__ModuleLoader__.load({
         setStatus('success');
         setError('');
         setCopyKey('');
+        setCorrecting(false);
+        setCorrectionText('');
+        setRejectedKeys({});
+        setConfirming(false);
         setPending(null);
       };
 
@@ -1703,9 +2130,74 @@ window.__ModuleLoader__.load({
         setPending(null);
       };
 
+      const collectRejectedItems = () => {
+        const items = [];
+        const seen = new Set();
+        for (const key of Object.keys(rejectedKeys)) {
+          if (rejectedKeys[key] !== true) continue;
+          const [kind, rawIndex] = key.split(':');
+          const index = Number(rawIndex);
+          let value = '';
+          if (kind === 'confirmed' && result && Array.isArray(result.confirmed) && result.confirmed[index]) {
+            value = String(result.confirmed[index].text || '');
+          } else if (kind === 'assumption' && result && Array.isArray(result.assumptions) && result.assumptions[index] !== undefined) {
+            const item = result.assumptions[index];
+            value = typeof item === 'string' ? item : String(item && item.text || '');
+          }
+          value = value.trim();
+          if (value && !seen.has(value)) {
+            seen.add(value);
+            items.push(value);
+          }
+        }
+        return items;
+      };
+
+      const confirmUnderstanding = async (acceptAssumptions = false) => {
+        const value = raw.trim();
+        if (!value) return;
+        setConfirming(true);
+        setError('');
+        setCopyKey('');
+        try {
+          const data = await apiRequest('refine', {
+            method: 'POST',
+            headers: JSON_HEADERS,
+            body: JSON.stringify({
+              rawText: value,
+              ...(typeof sessionId === 'string' && sessionId ? { sessionId } : {}),
+              ...(result && typeof result.draftId === 'string' && result.draftId ? { draftId: result.draftId } : {}),
+              confirmUnderstanding: true,
+              acceptAssumptions: acceptAssumptions === true,
+            }),
+          });
+          if (!data || data.ok !== true || !data.result || data.result.ready === false) {
+            throw new Error(data && data.error && data.error.message ? data.error.message : t('error.invalidResponse'));
+          }
+          setResult(data.result);
+          setPending(null);
+          setAnswers({});
+          setSkipped({});
+          setCorrecting(false);
+          setCorrectionText('');
+          setRejectedKeys({});
+          setStatus('success');
+          notifyHistoryChanged();
+          if (data.saveWarning) showToast(String(data.saveWarning));
+          else showToast(t('toast.confirmed'));
+        } catch (failure) {
+          setError(failure && typeof failure.message === 'string' && failure.message ? failure.message : t('error.network'));
+          showToast(failure && typeof failure.message === 'string' && failure.message ? failure.message : t('error.network'));
+        } finally {
+          setConfirming(false);
+        }
+      };
+
       const generate = async (options = {}) => {
         const finishNow = !!(options && options.finishNow === true);
         const discardAll = !!(options && options.discardAll === true);
+        const correction = !!(options && options.correction === true);
+        const reclarify = !!(options && options.reclarify === true);
         const value = raw.trim();
         if (!value) {
           setError(t('error.empty'));
@@ -1730,9 +2222,14 @@ window.__ModuleLoader__.load({
         if (result && typeof result.askedCount === 'number') payload.askedSoFar = result.askedCount;
         if (result && typeof result.roundsUsed === 'number') payload.roundsUsed = result.roundsUsed;
         if (result && typeof result.draftId === 'string' && result.draftId) payload.draftId = result.draftId;
+        if (result && result.forceConfirm === true) payload.forceConfirm = true;
         const selectedModel = parseModelKey(modelKey);
         if (selectedModel) payload.selection = selectedModel;
-        if (discardAll) {
+        if (correction) {
+          const rejected = collectRejectedItems();
+          payload.correctionText = correctionText.trim();
+          if (rejected.length > 0) payload.rejectedItems = rejected;
+        } else if (discardAll) {
           payload.discardAll = true;
         } else {
           const clarifications = questions
@@ -1747,6 +2244,7 @@ window.__ModuleLoader__.load({
             .map((question) => question.question);
           if (skippedQuestions.length > 0) payload.skippedQuestions = skippedQuestions;
           if (finishNow) payload.finishNow = true;
+          if (reclarify) payload.reclarify = true;
         }
 
         try {
@@ -1770,16 +2268,25 @@ window.__ModuleLoader__.load({
             throw new Error(reason);
           }
           const ready = data.result.ready !== false;
+          const stage = typeof data.result.stage === 'string'
+            ? data.result.stage
+            : (ready ? 'ready' : ((Array.isArray(data.result.questions) && data.result.questions.length > 0) ? 'clarifying' : 'confirming'));
           if (ready && (typeof data.result.prompt !== 'string' || !data.result.prompt.trim())) {
             throw new Error(t('error.invalidResponse'));
           }
-          if (!ready && (!Array.isArray(data.result.questions) || data.result.questions.length === 0)) {
+          if (!ready && !['clarifying', 'confirming', 'blocked'].includes(stage)) {
+            throw new Error(t('error.invalidResponse'));
+          }
+          if (stage === 'clarifying' && (!Array.isArray(data.result.questions) || data.result.questions.length === 0)) {
             throw new Error(t('error.invalidResponse'));
           }
           setResult(data.result);
           setPending(null);
           setAnswers({});
           setSkipped({});
+          setCorrecting(false);
+          setCorrectionText('');
+          setRejectedKeys({});
           setStatus('success');
           setError('');
           if (ready) notifyHistoryChanged();
@@ -1832,6 +2339,29 @@ window.__ModuleLoader__.load({
         }
       };
 
+      const toggleReject = (key) => {
+        if (!correcting) setCorrecting(true);
+        setRejectedKeys((previous) => {
+          const next = { ...previous };
+          if (next[key]) delete next[key];
+          else next[key] = true;
+          return next;
+        });
+      };
+
+      const startCorrection = () => {
+        setCorrecting(true);
+        setError('');
+        setCorrectionText('');
+        setRejectedKeys({});
+      };
+
+      const cancelCorrection = () => {
+        setCorrecting(false);
+        setCorrectionText('');
+        setRejectedKeys({});
+      };
+
       const copyValue = async (value, key) => {
         if (!value) return;
         try {
@@ -1881,6 +2411,27 @@ window.__ModuleLoader__.load({
         } finally {
           setBusyId('');
         }
+      };
+
+      const resumeHistoryItem = (item) => {
+        if (!item || !item.result) return;
+        setTab('generate');
+        setRaw(String(item.rawText || '').slice(0, MAX_INPUT));
+        setResult({
+          ...item.result,
+          draftId: typeof item.result.draftId === 'string' && item.result.draftId ? item.result.draftId : item.id,
+        });
+        setAnswers({});
+        setSkipped({});
+        setStatus('success');
+        setError('');
+        setCopyKey('');
+        setCorrecting(true);
+        setCorrectionText('');
+        setRejectedKeys({});
+        setHistorySelectedId(null);
+        setPending(null);
+        setConfirming(false);
       };
 
       const handleClearAll = async () => {
@@ -1981,7 +2532,11 @@ window.__ModuleLoader__.load({
               : modelCatalog.status === 'ready' ? h('span', { className: 'rc-model-hint' }, t('model.hint')) : null,
           );
 
-          if (pending && pending.result && Array.isArray(pending.result.questions) && pending.result.questions.length > 0) {
+          const pendingQuestions = pending && pending.result && Array.isArray(pending.result.questions) ? pending.result.questions : [];
+          const pendingNeedsAction = pending && pending.result
+            && (pendingQuestions.length > 0 || pending.stage === 'confirming' || pending.stage === 'blocked' || pending.stage === 'clarifying');
+          if (pendingNeedsAction) {
+            const pendingNeedsConfirm = pendingQuestions.length === 0;
             bodyChildren.push(h(
               'div',
               { key: 'pending', className: 'rc-pending-card' },
@@ -1989,9 +2544,9 @@ window.__ModuleLoader__.load({
                 'div',
                 { className: 'rc-pending-copy' },
                 h('div', { className: 'rc-pending-title' }, t('pending.title')),
-                h('div', { className: 'rc-pending-text' }, t('pending.desc', {
+                h('div', { className: 'rc-pending-text' }, t(pendingNeedsConfirm ? 'pending.confirmDesc' : 'pending.desc', {
                   text: String(pending.rawText || '').slice(0, 48),
-                  count: pending.result.questions.length,
+                  count: pendingQuestions.length,
                 })),
               ),
               h(
@@ -2090,7 +2645,19 @@ window.__ModuleLoader__.load({
                 onFinishNow: () => generate({ finishNow: true }),
                 onDiscardAll: () => generate({ discardAll: true }),
                 finishNowDisabled: !answered && !skippedAny,
-                ignoreDisabled: loading,
+                onConfirmUnderstanding: () => confirmUnderstanding(false),
+                onAcceptAssumptions: () => confirmUnderstanding(true),
+                onReclarify: () => generate({ reclarify: true }),
+                onStartCorrection: startCorrection,
+                correcting,
+                correctionText,
+                onCorrectionTextChange: setCorrectionText,
+                onSubmitCorrection: () => generate({ correction: true }),
+                onCancelCorrection: cancelCorrection,
+                canSubmitCorrection: correctionText.trim().length > 0 || Object.keys(rejectedKeys).some((key) => rejectedKeys[key]),
+                rejectedKeys,
+                onToggleReject: toggleReject,
+                ignoreDisabled: loading || confirming,
                 idPrefix: titleId,
                 onCopy: () => copyValue(result.prompt, 'live'),
                 copied: copyKey === 'live',
@@ -2116,6 +2683,7 @@ window.__ModuleLoader__.load({
                 h(
                   'div',
                   { className: 'rc-actions rc-head-actions' },
+                  h('button', { type: 'button', className: 'rc-btn rc-btn-small', onClick: () => resumeHistoryItem(item) }, t('history.continueCorrect')),
                   h('button', { type: 'button', className: 'rc-btn rc-btn-small', onClick: () => copyValue(itemResult.prompt, item.id) }, copyKey === item.id ? t('action.copied') : t('action.copy')),
                   h('button', { type: 'button', className: 'rc-btn rc-btn-small rc-btn-primary', onClick: () => fillDraft(itemResult.prompt) }, t('action.fill')),
                   deleteConfirmId === item.id
@@ -2427,6 +2995,19 @@ window.__ModuleLoader__.load({
               h(
                 'div',
                 { className: 'rc-actions rc-head-actions' },
+                h('button', {
+                  type: 'button',
+                  className: 'rc-btn rc-btn-small',
+                  onClick: () => {
+                    queueHistoryResume({
+                      id: selected.id,
+                      rawText: selected.rawText || '',
+                      result: itemResult,
+                      sessionId: activeSessionId,
+                    });
+                    if (typeof onBackToChat === 'function') onBackToChat();
+                  },
+                }, t('history.continueCorrect')),
                 h('button', { type: 'button', className: 'rc-btn rc-btn-small', onClick: () => copyPrompt(itemResult.prompt, selected.id) }, copyKey === selected.id ? t('action.copied') : t('action.copy')),
                 deleteConfirmId === selected.id
                   ? h(React.Fragment, null,

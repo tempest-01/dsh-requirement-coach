@@ -8,7 +8,7 @@ export const MAX_PENDING_ITEMS = 20;
 export const MAX_QUESTIONS_LIMIT = 9;
 export const MAX_ROUNDS_LIMIT = 9;
 export const QUESTION_MODES = Object.freeze(['smart', 'max', 'off']);
-export const ROUND_RESOLUTIONS = Object.freeze(['open', 'answered', 'finishNow', 'discardAll', 'regenerated', 'resolved']);
+export const ROUND_RESOLUTIONS = Object.freeze(['open', 'answered', 'finishNow', 'discardAll', 'regenerated', 'resolved', 'corrected']);
 
 export const DEFAULT_FEATURE_CONFIG = Object.freeze({
   askOnFirstPass: true,
@@ -147,8 +147,15 @@ export const historyRecordSchema = makeSchema(parseHistoryRecord);
 export function parseHistoryRound(value) {
   if (!isPlainObject(value)) throw new TypeError('requirement_coach: history round must be an object');
   if (!Number.isInteger(value.round) || value.round < 1) throw new TypeError('requirement_coach: history round number is invalid');
-  if (!Array.isArray(value.questions) || value.questions.length === 0) {
-    throw new TypeError('requirement_coach: history round questions must be a non-empty array');
+  const kind = value.kind === undefined ? 'clarification' : value.kind;
+  if (!['clarification', 'correction', 'reclarify'].includes(kind)) {
+    throw new TypeError('requirement_coach: history round kind is invalid');
+  }
+  if (!Array.isArray(value.questions)) {
+    throw new TypeError('requirement_coach: history round questions must be an array');
+  }
+  if (value.questions.length === 0 && kind === 'clarification') {
+    throw new TypeError('requirement_coach: clarification round questions must be a non-empty array');
   }
   for (const question of value.questions) {
     if (!isPlainObject(question) || typeof question.question !== 'string') {
@@ -180,8 +187,28 @@ export function parsePendingRecord(value) {
   if (typeof value.rawText !== 'string') throw new TypeError('requirement_coach: pending rawText is required');
   if (!Number.isInteger(value.askedCount) || value.askedCount < 0) throw new TypeError('requirement_coach: pending askedCount is invalid');
   if (!Number.isInteger(value.roundsUsed) || value.roundsUsed < 0) throw new TypeError('requirement_coach: pending roundsUsed is invalid');
-  if (!isPlainObject(value.result) || !Array.isArray(value.result.questions) || value.result.questions.length === 0) {
-    throw new TypeError('requirement_coach: pending result.questions must be a non-empty array');
+  if (!isPlainObject(value.result) || !Array.isArray(value.result.questions)) {
+    throw new TypeError('requirement_coach: pending result.questions must be an array');
+  }
+  if (value.stage !== undefined && !['clarifying', 'confirming', 'blocked', 'ready'].includes(value.stage)) {
+    throw new TypeError('requirement_coach: pending stage is invalid');
+  }
+  if (value.forceConfirm !== undefined && typeof value.forceConfirm !== 'boolean') {
+    throw new TypeError('requirement_coach: pending forceConfirm must be a boolean');
+  }
+  if (value.candidate !== undefined) {
+    if (!isPlainObject(value.candidate) || typeof value.candidate.prompt !== 'string' || value.candidate.prompt.trim() === '') {
+      throw new TypeError('requirement_coach: pending candidate.prompt is required');
+    }
+    if (!Array.isArray(value.candidate.plan) || !Array.isArray(value.candidate.acceptance)) {
+      throw new TypeError('requirement_coach: pending candidate plan and acceptance must be arrays');
+    }
+  }
+  if (value.result.questions.length === 0) {
+    if (!['confirming', 'blocked'].includes(value.stage)) {
+      throw new TypeError('requirement_coach: pending without questions requires confirming or blocked stage');
+    }
+    if (!isPlainObject(value.candidate)) throw new TypeError('requirement_coach: pending candidate is required');
   }
   if (!Array.isArray(value.answers)) throw new TypeError('requirement_coach: pending answers must be an array');
   if (!Array.isArray(value.skippedQuestions)) throw new TypeError('requirement_coach: pending skippedQuestions must be an array');

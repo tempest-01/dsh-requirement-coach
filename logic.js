@@ -6,13 +6,13 @@ export const MAX_QUESTIONS = 9;
 export const SYSTEM_PROMPT = `你是资深需求分析师兼提示词工程师。你的任务是把用户口语化、零散、可能不完整的原始需求，整理成清晰的需求理解、可直接发送给大模型的提示词，以及一份可执行方案。
 
 请严格遵守以下规则：
-1. 不编造：只有用户原始需求或补充回答中明确出现的信息，才能写入 restatement、goal、understood 和 prompt 的“已确认信息”。你推断出的角色、预算、技术栈、截止时间、数据源、人数、文件路径等，必须放入 assumptions 或 questions，绝不能写成既定事实。
+1. 不编造：只有用户原始需求、补充回答或用户纠错中明确出现的信息，才能写入 restatement、goal、confirmed 和 prompt 的“已确认信息”。每个 confirmed 条目必须给出 sources，引用输入中实际存在的来源标识：原始需求写 "raw"，某条补充回答写其 [answer:...] 标识，用户纠错写其 [correction:...] 标识。禁止引用不存在的来源。你推断出的角色、预算、技术栈、截止时间、数据源、人数、文件路径等，必须放入 assumptions 或 questions，绝不能写成既定事实。
 2. 不改需求：保持用户的目标、范围、对象、语气与已有约束；不要擅自扩大、缩小或替换目标。可以在 assumptions 或方案中提示风险，但不要替用户做未经确认的重大决定。
 3. 关键澄清与自动控题：questions 只问真正影响方向或交付物的关键歧义，每个问题附 why 说明它为什么影响方案。不要问能靠常识推断或执行时再解决的琐碎问题。问题数量由用户消息末尾的“本次运行约束”给出，你必须按需求复杂度自行控制，不是越多越好；信息已经足够或本轮被禁止提问时，questions 返回空数组。
 4. 问题选项：每个问题都提供 options 字段（字符串数组）。能列出常见回答时给出 2 到 4 个简洁、互斥、可直接选择的选项；开放性问题用空数组。选项只是候选，界面会始终保留用户自行填写的输入，不要假设用户只能从选项中选择。
 5. 跳过与忽略：用户已跳过的问题、已回答的问题不要重复提问，未确认的内容写入 assumptions。用户一键忽略全部问题时不得再提问，直接把未确认项列为假设并生成完整提示词与方案。
-6. 提示词质量：prompt 必须是给另一个大模型直接使用的任务提示词，使用与用户原始需求相同的语言。根据需求选用合适的小标题分段，例如：角色、目标、背景与已知信息、任务范围、约束与偏好、交付物与格式、执行步骤、验收标准；只保留与当前需求相关的段落，不要机械凑模板。
-7. 不确定项透明：prompt 中把信息分为“已确认信息”和“假设（需确认）”；尚未回答的关键问题写入“待确认信息”，并明确指示目标模型先向用户确认这些事项，不要擅自假设。若补充回答已经覆盖了某个问题，就把它当作已确认信息，不要重复提问。
+6. 提示词质量：prompt 必须是给另一个大模型直接使用的任务提示词核心正文，使用与用户原始需求相同的语言。写清角色、目标、背景与已确认信息、假设、任务范围、约束与偏好、交付物与格式等；不要写“执行步骤”和“验收标准”章节，宿主会依据 plan 与 acceptance 确定性追加，避免遗漏或重复。只保留与当前需求相关的段落，不要机械凑模板。
+7. 不确定项分级：assumptions 中的每项必须标明 blocking（true 表示不确认就无法可靠决定方向或交付方案，false 表示可以按 fallback 先推进）、impact（判断错误会影响什么）和 fallback（未确认时的临时处理）。阻塞性假设必须优先转成 questions；如果真实无问题且有阻塞假设，也必须保留 blocking=true，绝不能标成已确认。prompt 中把信息分为“已确认信息”“假设（需确认）”和“待确认信息”，不要擅自把假设写成事实。若补充回答已经覆盖了某个问题，就把它当作已确认信息，不要重复提问。
 8. prompt 应具体、无歧义、可执行，避免空泛形容词；不要提及“根据原始需求整理”等元话术，不要包含本说明，不要输出 JSON 以外的任何文字。
 9. plan 面向用户，给出 3 到 6 步行动方案。每步包含简洁的 title 和说明“做什么、产出什么”的 detail；如果方案依赖尚未确认的问题，要在相应步骤中说明先确认什么。
 10. acceptance 给出 3 到 5 条可观察、可验证的完成标准，避免“质量好”“体验佳”这类无法验收的表述。
@@ -24,8 +24,17 @@ export const SYSTEM_PROMPT = `你是资深需求分析师兼提示词工程师�
   "title": "不超过 20 个字的需求主题",
   "restatement": "对用户需求的准确复述，1 到 3 句话",
   "goal": "用户真正想达成的核心结果，1 到 2 句话",
-  "understood": ["用户已明确说出的要点"],
-  "assumptions": ["为了让需求可执行而做的推断，尚未经用户确认"],
+  "confirmed": [
+    { "text": "用户明确说出的要求或事实", "sources": ["raw 或 answer:R1Q1 或 correction:1"] }
+  ],
+  "assumptions": [
+    {
+      "text": "为了让需求可执行而做的推断或尚未确认的信息",
+      "blocking": true,
+      "impact": "如果判断错误会影响什么",
+      "fallback": "未确认时的临时处理或占位方式"
+    }
+  ],
   "questions": [
     { "question": "关键澄清问题", "why": "为什么这个问题会影响方向或方案", "options": ["选项一", "选项二"] }
   ],
@@ -42,6 +51,16 @@ function text(value) {
 
 function cleanItem(value) {
   return text(value).replace(/^\s*(?:[-*•·]|\d+[.)、])\s*/, '').trim();
+}
+
+export function assumptionText(value) {
+  if (typeof value === 'string') return cleanItem(value);
+  if (value && typeof value === 'object') return cleanItem(value.text ?? value.assumption ?? value.statement);
+  return '';
+}
+
+export function isBlockingAssumption(value) {
+  return Boolean(value && typeof value === 'object' && value.blocking === true);
 }
 
 function toStringList(value, limit) {
@@ -61,6 +80,8 @@ function buildControlSection(control = {}) {
   const requireClarity = control.requireClarity === true;
   const finishNow = control.finishNow === true;
   const discardAll = control.discardAll === true;
+  const correction = control.correction && typeof control.correction === 'object' ? control.correction : null;
+  const reclarify = control.reclarify === true;
   const mode = control.questionMode === 'max' ? 'max' : control.questionMode === 'off' ? 'off' : 'smart';
   const skipped = Array.isArray(control.skippedQuestions)
     ? control.skippedQuestions.map(text).filter(Boolean).slice(0, 12)
@@ -78,10 +99,27 @@ function buildControlSection(control = {}) {
   } else {
     lines.push(`- 提问预算：本轮最多可提出 ${remaining} 个问题。请按需求复杂度自动决定 0 到 ${remaining} 个：简单清晰时直接 0 个，一般歧义 1 到 2 个，复杂或高影响决策才接近上限；每个问题尽量给出 2 到 4 个 options 候选选项（开放题可为空数组 []），但用户仍可自定义回答。`);
   }
-  if (!finishNow && !discardAll && requireClarity && allowQuestions) {
+  if (correction) {
+    const sourceRef = typeof correction.sourceRef === 'string' && correction.sourceRef ? correction.sourceRef : 'correction:1';
+    lines.push(`- 这是用户主动触发的纠错回合（来源标识 [${sourceRef}]）。用户已明确指出上一轮需求理解有误：必须优先采纳用户纠正、修正 restatement、goal、confirmed、assumptions、questions 与 prompt，不得重复坚持被否定的旧理解。纠正后新增确认信息必须引用来源 [${sourceRef}]。`);
+    if (typeof correction.text === 'string' && correction.text.trim()) {
+      lines.push(`- 用户纠正说明：${correction.text.trim()}`);
+    } else {
+      lines.push('- 用户已否定部分理解/假设但没有填写自由文本，请根据下面的被否定条目与原始需求重新核对，必要时继续向用户提问。');
+    }
+    const rejected = Array.isArray(correction.rejected) ? correction.rejected.filter((item) => typeof item === 'string' && item.trim()).slice(0, 12) : [];
+    if (rejected.length > 0) {
+      lines.push('- 用户标记为“有误”的上一轮条目：');
+      rejected.forEach((item, index) => lines.push(`  ${index + 1}. ${item.trim()}`));
+    }
+  }
+  if (reclarify) {
+    lines.push('- 用户主动要求继续澄清一轮：优先把 blocking=true 的阻塞性假设转成具体的 questions（编号、why、options 齐全）；若确实没有真实歧义，必须保留阻塞假设的 blocking=true 并说明原因，不得静默把它们改成已确认或普通假设。');
+  }
+  if (!finishNow && !discardAll && requireClarity && allowQuestions && !correction && !reclarify) {
     lines.push('- 用户开启了“理解确认前不生成提示词”：如果本轮还存在需要用户回答的关键问题（questions 非空），则只返回澄清问题，prompt 必须为空字符串，plan 与 acceptance 必须为空数组；只有 questions 为空数组时，才生成完整 prompt、plan 与 acceptance。');
   } else {
-    lines.push('- 本轮直接输出完整 prompt、plan 与 acceptance；questions 仅作为可选的后续补充问题。');
+    lines.push('- 本轮可以输出完整 prompt、plan 与 acceptance 作为候选；最终是否直接采用仍由宿主状态机决定。questions 仅作为可选的后续补充问题。');
   }
   if (!discardAll && skipped.length > 0) {
     lines.push('- 用户已明确跳过以下当前问题，不要重复提问，将其视为未确认并写入 assumptions：');
@@ -102,10 +140,75 @@ export function buildUserPrompt(rawText, answers = [], control = {}) {
   if (Array.isArray(answers) && answers.length > 0) {
     sections.push('', '【用户对澄清问题的补充回答（已确认）】');
     answers.forEach((item, index) => {
-      sections.push(`${index + 1}. 问：${item.question}`, `   答：${item.answer}`);
+      const sourceRef = typeof item.sourceRef === 'string' && item.sourceRef ? `[${item.sourceRef}] ` : '';
+      sections.push(`${index + 1}. ${sourceRef}问：${item.question}`, `   答：${item.answer}`);
     });
   }
+  const correction = control.correction && typeof control.correction === 'object' ? control.correction : null;
+  if (correction) {
+    const previous = correction.previous && typeof correction.previous === 'object' ? correction.previous : {};
+    const sourceRef = typeof correction.sourceRef === 'string' && correction.sourceRef ? correction.sourceRef : 'correction:1';
+    sections.push('', `【用户纠错（来源 [${sourceRef}]，最高优先级）】`);
+    if (previous.restatement) sections.push(`上一轮需求理解：${previous.restatement}`);
+    if (previous.goal) sections.push(`上一轮核心目标：${previous.goal}`);
+    const previousConfirmed = Array.isArray(previous.confirmed)
+      ? previous.confirmed.map((item) => item && item.text ? item.text : String(item || '')).filter(Boolean)
+      : (Array.isArray(previous.understood) ? previous.understood : []);
+    if (previousConfirmed.length > 0) sections.push(`上一轮已确认条目：${previousConfirmed.slice(0, 12).join('；')}`);
+    const previousAssumptions = Array.isArray(previous.assumptions)
+      ? previous.assumptions.map((item) => item && item.text ? item.text : String(item || '')).filter(Boolean)
+      : [];
+    if (previousAssumptions.length > 0) sections.push(`上一轮假设：${previousAssumptions.slice(0, 8).join('；')}`);
+    if (typeof correction.text === 'string' && correction.text.trim()) sections.push(`用户纠正说明：${correction.text.trim()}`);
+    const rejected = Array.isArray(correction.rejected) ? correction.rejected.filter((item) => typeof item === 'string' && item.trim()).slice(0, 12) : [];
+    if (rejected.length > 0) sections.push(`用户标记为有误的条目：${rejected.map((item) => item.trim()).join('；')}`);
+  }
+  if (control.reclarify === true) {
+    sections.push('', '【用户主动要求继续澄清】', '请重点处理上一轮阻塞性假设；如确实无真实歧义，请保留阻塞标记并在 assumptions 中说明。');
+  }
   return sections.join('\n');
+}
+
+export function composeSelfContainedPrompt(prompt, plan = [], acceptance = []) {
+  const core = typeof prompt === 'string' ? prompt.trim() : '';
+  const sections = [];
+  if (core) sections.push(core);
+  const steps = Array.isArray(plan) ? plan : [];
+  if (steps.length > 0) {
+    const lines = ['## 执行步骤'];
+    steps.forEach((step, index) => {
+      const title = step && typeof step.title === 'string' ? step.title.trim() : '';
+      const detail = step && typeof step.detail === 'string' ? step.detail.trim() : '';
+      if (!title && !detail) return;
+      lines.push(`${index + 1}. ${title}${detail ? `：${detail}` : ''}`);
+    });
+    if (lines.length > 1) sections.push(lines.join('\n'));
+  }
+  const criteria = Array.isArray(acceptance) ? acceptance.filter((item) => typeof item === 'string' && item.trim()) : [];
+  if (criteria.length > 0) {
+    const lines = ['## 验收标准'];
+    criteria.forEach((item) => lines.push(`- ${item.trim()}`));
+    sections.push(lines.join('\n'));
+  }
+  return sections.join('\n\n');
+}
+
+export function buildBlockingRepairPrompt(originalPrompt, previousOutput, blockingAssumptions = [], maxQuestions = 3) {
+  const previous = typeof previousOutput === 'string' ? previousOutput.slice(0, 16000) : '';
+  const items = Array.isArray(blockingAssumptions)
+    ? blockingAssumptions.map((item) => item && item.text ? item.text : String(item || '')).filter(Boolean).slice(0, 8)
+    : [];
+  const limit = Number.isInteger(maxQuestions) ? Math.max(1, maxQuestions) : 3;
+  return `${originalPrompt}
+
+【上一轮输出需要修正：存在阻塞性假设但没有提问】
+以下假设被标为 blocking=true，会阻塞方向或交付方案，但上一轮没有提出足够的问题来确认它们：
+${items.map((item, index) => `${index + 1}. ${item}`).join('\n')}
+
+上一轮 JSON：
+${previous}
+
+请在保留已有正确内容的基础上补足关键问题，最多提出 ${limit} 个 questions；每个问题必须覆盖阻塞假设、给出 why 与 options，不能问琐碎问题，不能编造用户事实。重新返回完整合法 JSON 对象，不要输出其他文字。`;
 }
 
 export function buildRepairPrompt(originalPrompt, previousOutput, gotCount, requiredCount) {
@@ -180,8 +283,76 @@ export function normalizeResult(raw, rawText, model = '', options = {}) {
   const title = get('title', 'topic') || rawText.replace(/\s+/g, ' ').trim().slice(0, 20) || '需求整理';
   const restatement = get('restatement', 'summary', 'understanding');
   const goal = get('goal', 'objective') || restatement;
-  const understood = toStringList(raw.understood ?? raw.keyPoints ?? raw.confirmed, 8);
-  const assumptions = toStringList(raw.assumptions, 6);
+  const allowedSources = new Set(
+    Array.isArray(options.allowedSources) && options.allowedSources.length > 0 ? options.allowedSources : ['raw'],
+  );
+  const confirmed = [];
+  const unverifiedConfirmed = [];
+  if (Array.isArray(raw.confirmed)) {
+    for (const item of raw.confirmed) {
+      if (confirmed.length >= 8) break;
+      if (typeof item === 'string') {
+        const textValue = cleanItem(item);
+        if (textValue) confirmed.push({ text: textValue, sources: allowedSources.has('raw') ? ['raw'] : [] });
+        continue;
+      }
+      if (!item || typeof item !== 'object') continue;
+      const textValue = cleanItem(item.text ?? item.statement ?? item.requirement);
+      if (!textValue) continue;
+      const validSources = [...new Set(
+        (Array.isArray(item.sources) ? item.sources : [])
+          .filter((source) => typeof source === 'string' && allowedSources.has(source)),
+      )];
+      if (validSources.length > 0) confirmed.push({ text: textValue, sources: validSources });
+      else unverifiedConfirmed.push(textValue);
+    }
+  }
+  if (confirmed.length < 8) {
+    const legacyUnderstood = toStringList(raw.understood ?? raw.keyPoints, 8);
+    const existing = new Set(confirmed.map((item) => item.text));
+    for (const item of legacyUnderstood) {
+      if (confirmed.length >= 8) break;
+      if (existing.has(item)) continue;
+      const sources = allowedSources.has('raw') ? ['raw'] : [];
+      if (sources.length > 0) {
+        confirmed.push({ text: item, sources });
+        existing.add(item);
+      }
+    }
+  }
+  const understood = confirmed.map((item) => item.text);
+  const assumptions = [];
+  const rawAssumptions = Array.isArray(raw.assumptions)
+    ? raw.assumptions
+    : (raw.assumptions && typeof raw.assumptions === 'object' ? [raw.assumptions] : (typeof raw.assumptions === 'string' ? [raw.assumptions] : []));
+  for (const item of rawAssumptions) {
+    if (assumptions.length >= 6) break;
+    if (typeof item === 'string') {
+      const value = cleanItem(item);
+      if (value) assumptions.push(value);
+      continue;
+    }
+    if (!item || typeof item !== 'object') continue;
+    const value = cleanItem(item.text ?? item.assumption ?? item.statement);
+    if (!value) continue;
+    const entry = {
+      text: value,
+      blocking: item.blocking === true,
+      impact: text(item.impact),
+      fallback: text(item.fallback),
+    };
+    if (text(item.fromQuestion)) entry.fromQuestion = text(item.fromQuestion);
+    assumptions.push(entry);
+  }
+  for (const value of unverifiedConfirmed) {
+    if (assumptions.length >= 6) break;
+    assumptions.push({
+      text: value,
+      blocking: true,
+      impact: '模型标为已确认，但引用来源不存在于原始需求或用户回答中',
+      fallback: '需重新确认或纠正后再作为已确认信息',
+    });
+  }
 
   const rawQuestions = allowQuestions && maxQuestions > 0 && Array.isArray(raw.questions) ? raw.questions : [];
   const questions = [];
@@ -210,7 +381,7 @@ export function normalizeResult(raw, rawText, model = '', options = {}) {
   }
 
   const withheld = requireClarity && allowQuestions && questions.length > 0;
-  if (!withheld && !prompt) return null;
+  if (!withheld && !prompt && options.allowEmptyPrompt !== true) return null;
 
   const rawPlan = Array.isArray(raw.plan) ? raw.plan : Array.isArray(raw.steps) ? raw.steps : [];
   const plan = [];
@@ -231,15 +402,21 @@ export function normalizeResult(raw, rawText, model = '', options = {}) {
   }
 
   const acceptance = withheld ? [] : toStringList(raw.acceptance ?? raw.acceptanceCriteria ?? raw.done, 6);
+  const promptCore = withheld ? '' : prompt;
+  const fullPrompt = withheld
+    ? ''
+    : (options.composePrompt === true ? composeSelfContainedPrompt(prompt, plan, acceptance) : prompt);
 
   return {
     title,
     restatement,
     goal,
+    confirmed,
     understood,
     assumptions,
     questions,
-    prompt: withheld ? '' : prompt,
+    promptCore,
+    prompt: fullPrompt,
     plan,
     acceptance,
     ready: !withheld,
