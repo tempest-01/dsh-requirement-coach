@@ -81,9 +81,49 @@ test('client exposes global/session config controls and question option/skip/ign
     'history.rounds',
     'rc-rounds',
     'rc-options-list',
+    'assumptionDrafts',
+    'skippedAssumptions',
+    'onAssumptionChange',
+    'onToggleSkipAssumption',
+    'rc-assumption-input',
+    'rc-confirm-list',
+    'onSubmitDecisions',
+    'canSubmitDecisions',
+    'submitDecisions',
+    'confirmDecisions: true',
+    'acceptedDefaults',
+    'unconfirmedAssumptions',
+    'collectAssumptionDecisions',
+    'result.sourceConfirm',
+    'result.assumptionUnchanged',
+    'result.assumptionEdited',
+    'result.assumptionSkipped',
+    'result.skipAssumption',
+    'result.unskipAssumption',
+    'result.confirmContinue',
   ]) {
     assert.ok(source.includes(token), `missing client capability: ${token}`);
+}
+
+test('assumptions are editable inside the unified confirmation list instead of a separate card', () => {
+  const start = source.indexOf('function ResultSections(props)');
+  const end = source.indexOf('function HistoryList(props)');
+  const resultSource = source.slice(start, end);
+  assert.ok(!resultSource.includes("key: 'assumptions'"), 'separate assumptions card must not return');
+  assert.ok(resultSource.includes("key: 'assumption-list'"), 'assumptions should live inside the confirmation card');
+  assert.ok(resultSource.includes('onAssumptionChange'), 'assumption rows expose an inline edit handler');
+  assert.ok(resultSource.includes('onToggleSkipAssumption'), 'assumption rows can be skipped explicitly');
+  assert.ok(resultSource.includes('result.needAnswerSection'));
+  assert.ok(resultSource.includes('result.defaultSection'));
+  const zhBlock = source.slice(source.indexOf('const ZH = {'), source.indexOf('const EN = {'));
+  const enBlock = source.slice(source.indexOf('const EN = {'), source.indexOf('const CSS = `'));
+  for (const term of ['待核实的假设', '阻塞性假设', '非阻塞', '阻塞：不确认']) {
+    assert.ok(!zhBlock.includes(term), `technical jargon leaked into zh UI: ${term}`);
   }
+  for (const term of ['Assumptions to verify', 'Blocking assumptions', 'Non-blocking assumptions']) {
+    assert.ok(!enBlock.includes(term), `technical jargon leaked into en UI: ${term}`);
+  }
+});
 });
 
 test('result sections keep correction after questions and plan/acceptance before the prompt card', () => {

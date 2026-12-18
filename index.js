@@ -34,7 +34,7 @@ const PENDING_PATH = `${BASE_PATH}/pending`;
 const MAX_BODY_BYTES = 32 * 1024;
 const REQUEST_TIMEOUT_MS = 90_000;
 const MAX_MODEL_TOKENS = 6000;
-const VERSION = '0.5.2';
+const VERSION = '0.6.0';
 
 export const name = 'requirement-coach';
 export const inject = ['webServer', 'llm', 'agents'];
@@ -245,6 +245,24 @@ function validateRequest(body) {
       if (rejectedItems.length >= 12) break;
     }
   }
+  const acceptedDefaults = [];
+  if (Array.isArray(body.acceptedDefaults)) {
+    for (const item of body.acceptedDefaults) {
+      const value = text(item).slice(0, 1000);
+      if (!value) continue;
+      acceptedDefaults.push(value);
+      if (acceptedDefaults.length >= 12) break;
+    }
+  }
+  const unconfirmedAssumptions = [];
+  if (Array.isArray(body.unconfirmedAssumptions)) {
+    for (const item of body.unconfirmedAssumptions) {
+      const value = text(item).slice(0, 1000);
+      if (!value) continue;
+      unconfirmedAssumptions.push(value);
+      if (unconfirmedAssumptions.length >= 12) break;
+    }
+  }
 
   const sessionId = typeof body.sessionId === 'string' ? body.sessionId.trim().slice(0, 200) : '';
   let draftId = '';
@@ -274,6 +292,8 @@ function validateRequest(body) {
     rejectedItems,
     reclarify: body.reclarify === true,
     forceConfirm: body.forceConfirm === true,
+    acceptedDefaults,
+    unconfirmedAssumptions,
   };
 }
 
@@ -582,7 +602,8 @@ async function handleRefine(ctx, req, res, isAuthorized, getStore) {
   const pendingRounds = existingPending && Array.isArray(existingPending.rounds) ? existingPending.rounds : [];
   const baseRounds = pendingRounds.length >= historyRounds.length ? pendingRounds : historyRounds;
 
-  if (input.confirmUnderstanding) {
+  const confirmWithDefaults = input.confirmUnderstanding && input.acceptedDefaults.length > 0;
+  if (input.confirmUnderstanding && !confirmWithDefaults) {
     if (!store || !existingPending || !existingPending.candidate) {
       return sendJson(res, 409, failure(409, 'pending_missing', '当前没有等待确认的澄清草稿，请重新生成或纠正理解。'));
     }
@@ -590,7 +611,7 @@ async function handleRefine(ctx, req, res, isAuthorized, getStore) {
       return sendJson(res, 409, failure(409, 'invalid_confirmation_state', '当前仍有待回答的澄清问题，请先回答问题再确认理解。'));
     }
     if (existingPending.stage === 'blocked' && !input.acceptAssumptions) {
-      return sendJson(res, 409, failure(409, 'blocked_assumptions', '仍有阻塞性假设未确认，请先继续澄清一轮，或明确选择接受假设并生成。'));
+      return sendJson(res, 409, failure(409, 'blocked_assumptions', '还有关键信息没确认，请先修改后确认，或继续澄清一轮。'));
     }
     const now = Date.now();
     const released = {
@@ -608,7 +629,7 @@ async function handleRefine(ctx, req, res, isAuthorized, getStore) {
     };
     released.draftId = draftId;
     if (existingPending.stage === 'blocked') {
-      released.assumptionWarning = '你已选择接受未确认的阻塞假设，最终提示词可能依赖这些假设。';
+      released.assumptionWarning = '你已选择按当前默认继续，最终提示词可能依赖未确认内容。';
       released.blockingAccepted = true;
     } else {
       delete released.assumptionWarning;
@@ -657,8 +678,21 @@ async function handleRefine(ctx, req, res, isAuthorized, getStore) {
     });
   }
 
+  if (confirmWithDefaults) {
+    if (!store || !existingPending || !existingPending.candidate) {
+      return sendJson(res, 409, failure(409, 'pending_missing', '当前没有等待确认的澄清草稿，请重新生成或纠正理解。'));
+    }
+    if (!['confirming', 'blocked'].includes(existingPending.stage)) {
+      return sendJson(res, 409, failure(409, 'invalid_confirmation_state', '当前仍有待回答的澄清问题，请先回答问题再确认理解。'));
+    }
+    if (existingPending.stage === 'blocked' && !input.acceptAssumptions) {
+      return sendJson(res, 409, failure(409, 'blocked_assumptions', '还有关键信息没确认，请先修改后确认，或继续澄清一轮。'));
+    }
+  }
+
   const discardAll = input.discardAll;
   const finishNow = !discardAll && input.finishNow;
+  const finalizeConfirmedDefaults = confirmWithDefaults;
   const isCorrection = Boolean(input.correctionText || input.rejectedItems.length > 0);
   const isReclarify = !isCorrection && input.reclarify === true;
   const userRequestedClarify = isCorrection || isReclarify;
@@ -670,7 +704,7 @@ async function handleRefine(ctx, req, res, isAuthorized, getStore) {
     && input.roundsUsed === 0
     && input.answers.length === 0
     && input.skippedQuestions.length === 0;
-  const budgetAvailable = !discardAll && !finishNow && (userRequestedClarify
+  const budgetAvailable = !discardAll && !finishNow && !finalizeConfirmedDefaults && (userRequestedClarify
     ? features.maxQuestionsPerRound > 0
     : mode !== 'off'
       && remainingTotal > 0
@@ -709,6 +743,19 @@ async function handleRefine(ctx, req, res, isAuthorized, getStore) {
     : null;
   const allowedSources = ['raw', ...answerItems.map((item) => item.sourceRef).filter(Boolean)];
   if (correctionRef) allowedSources.push(correctionRef);
+  input.acceptedDefaults.forEach((_, index) => allowedSources.push(`confirm:${index + 1}`));
+  const carriedConfirmed = Array.isArray(existingPending?.result?.confirmed)
+    ? existingPending.result.confirmed
+    : (Array.isArray(existingHistory?.result?.confirmed) ? existingHistory.result.confirmed : []);
+  if (carriedConfirmed.length > 0) {
+    carriedConfirmed.forEach((item) => {
+      if (item && Array.isArray(item.sources)) {
+        item.sources.forEach((source) => {
+          if (typeof source === 'string' && source) allowedSources.push(source);
+        });
+      }
+    });
+  }
   const control = {
     allowQuestions,
     remainingQuestions: perCallLimit,
@@ -719,6 +766,10 @@ async function handleRefine(ctx, req, res, isAuthorized, getStore) {
     skippedQuestions: skippedForModel,
     correction,
     reclarify: isReclarify,
+    acceptedDefaults: input.acceptedDefaults,
+    unconfirmedAssumptions: input.unconfirmedAssumptions,
+    finalizeConfirmedDefaults,
+    previousConfirmed: carriedConfirmed,
   };
 
   const selection = await resolveGenerationSelection(ctx, input, store);
@@ -813,7 +864,7 @@ async function handleRefine(ctx, req, res, isAuthorized, getStore) {
       }
       blockingList = result.assumptions.filter(isBlockingAssumption);
       if (result.questions.length === 0) {
-        questionWarning = questionWarning || `仍存在 ${blockingList.length} 条阻塞性假设，模型未能提出对应问题。`;
+        questionWarning = questionWarning || `仍有 ${blockingList.length} 项关键信息缺少确认问题，模型未能补充提问。`;
       }
     }
 
@@ -841,7 +892,7 @@ async function handleRefine(ctx, req, res, isAuthorized, getStore) {
         model: result.model,
       }
       : null;
-    const bypassConfirm = discardAll || finishNow;
+    const bypassConfirm = discardAll || finishNow || finalizeConfirmedDefaults;
     const requireConfirm = features.requireClarity || forceConfirmRound;
     let stage;
     if (bypassConfirm) stage = 'ready';
@@ -868,12 +919,15 @@ async function handleRefine(ctx, req, res, isAuthorized, getStore) {
     result.blockingAssumptionCount = blockingList.length;
     result.forceConfirm = forceConfirmRound;
     if (stage === 'blocked') {
-      result.assumptionWarning = `仍有 ${blockingList.length} 条阻塞性假设未确认，已拦截最终提示词。`;
+      result.assumptionWarning = `还有 ${blockingList.length} 项关键信息没确认，暂未生成最终结果。`;
     } else if (bypassConfirm && blockingList.length > 0) {
-      result.assumptionWarning = `你选择了直接生成，仍有 ${blockingList.length} 条阻塞性假设按假设处理。`;
+      result.assumptionWarning = finalizeConfirmedDefaults
+        ? `已按你的确认更新结果；仍有 ${blockingList.length} 条未确认假设按当前默认继续。`
+        : `你选择了直接生成，仍有 ${blockingList.length} 项内容按当前默认继续，最终提示词可能依赖它们。`;
     }
     let decisionReason = 'no_key_ambiguity';
-    if (discardAll) decisionReason = 'user_discard_all';
+    if (finalizeConfirmedDefaults) decisionReason = 'user_confirmed_defaults';
+    else if (discardAll) decisionReason = 'user_discard_all';
     else if (finishNow) decisionReason = 'user_finish_now';
     else if (result.questions.length > 0) decisionReason = 'asked';
     else if (blockingList.length > 0) decisionReason = 'blocking_assumptions_unresolved';
@@ -976,6 +1030,7 @@ async function handleRefine(ctx, req, res, isAuthorized, getStore) {
       questionWarning,
       pendingSaved,
       stage,
+      ...(finalizeConfirmedDefaults ? { confirmed: true } : {}),
     });
   } catch (error) {
     if (timedOut) return sendJson(res, 504, failure(504, 'timeout', '模型响应超时，请稍后重试。'));

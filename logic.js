@@ -82,6 +82,16 @@ function buildControlSection(control = {}) {
   const discardAll = control.discardAll === true;
   const correction = control.correction && typeof control.correction === 'object' ? control.correction : null;
   const reclarify = control.reclarify === true;
+  const finalizeConfirmedDefaults = control.finalizeConfirmedDefaults === true;
+  const acceptedDefaults = Array.isArray(control.acceptedDefaults)
+    ? control.acceptedDefaults.map(text).filter(Boolean).slice(0, 12)
+    : [];
+  const unconfirmedAssumptions = Array.isArray(control.unconfirmedAssumptions)
+    ? control.unconfirmedAssumptions.map(text).filter(Boolean).slice(0, 12)
+    : [];
+  const previousConfirmed = Array.isArray(control.previousConfirmed)
+    ? control.previousConfirmed.filter((item) => item && typeof item === 'object' && text(item.text)).slice(0, 24)
+    : [];
   const mode = control.questionMode === 'max' ? 'max' : control.questionMode === 'off' ? 'off' : 'smart';
   const skipped = Array.isArray(control.skippedQuestions)
     ? control.skippedQuestions.map(text).filter(Boolean).slice(0, 12)
@@ -116,6 +126,20 @@ function buildControlSection(control = {}) {
   if (reclarify) {
     lines.push('- 用户主动要求继续澄清一轮：优先把 blocking=true 的阻塞性假设转成具体的 questions（编号、why、options 齐全）；若确实没有真实歧义，必须保留阻塞假设的 blocking=true 并说明原因，不得静默把它们改成已确认或普通假设。');
   }
+  if (previousConfirmed.length > 0 && !correction) {
+    lines.push('- 上一轮已确认信息仍然有效，必须保留其事实与来源标识；只根据本轮新增回答、纠错或确认更新发生变化的内容，不得无故丢弃此前已确认的条件或退回旧理解。');
+  }
+  if (finalizeConfirmedDefaults) {
+    lines.push('- 用户已确认当前默认处理并要求据此更新最终结果。本轮禁止再提问，questions 必须为空数组 []。必须完整保留上一轮所有已确认信息（confirmed，含原来源标识 raw、answer:RnQm、correction:n 或先前 confirm:n）及其事实，不得丢失、不得改写成未确认假设；然后仅把本轮用户新确认的默认值升级并追加到已确认信息，不能继续写成未确认假设或待确认项。用户暂不确认、选择先跳过的项才保留为 assumptions。');
+  }
+  if (acceptedDefaults.length > 0) {
+    lines.push('- 以下默认处理已由用户明确确认：必须作为已确认信息写入 confirmed 与 prompt，sources 必须引用对应来源标识（见下方列表 [confirm:n]），并从 assumptions、questions 与“待确认信息”中移除：');
+    acceptedDefaults.forEach((item, index) => lines.push(`  [confirm:${index + 1}] ${item}`));
+  }
+  if (unconfirmedAssumptions.length > 0) {
+    lines.push('- 以下内容用户暂未确认、选择先按默认继续：保持为 assumptions，blocking 必须为 false，并保留其影响与临时处理说明：');
+    unconfirmedAssumptions.forEach((item, index) => lines.push(`  ${index + 1}. ${item}`));
+  }
   if (!finishNow && !discardAll && requireClarity && allowQuestions && !correction && !reclarify) {
     lines.push('- 用户开启了“理解确认前不生成提示词”：如果本轮还存在需要用户回答的关键问题（questions 非空），则只返回澄清问题，prompt 必须为空字符串，plan 与 acceptance 必须为空数组；只有 questions 为空数组时，才生成完整 prompt、plan 与 acceptance。');
   } else {
@@ -137,12 +161,39 @@ export function buildUserPrompt(rawText, answers = [], control = {}) {
     '【用户的原始需求】',
     rawText,
   ];
+  const acceptedDefaults = Array.isArray(control.acceptedDefaults)
+    ? control.acceptedDefaults.map(text).filter(Boolean).slice(0, 12)
+    : [];
+  const unconfirmedAssumptions = Array.isArray(control.unconfirmedAssumptions)
+    ? control.unconfirmedAssumptions.map(text).filter(Boolean).slice(0, 12)
+    : [];
+  const previousConfirmed = Array.isArray(control.previousConfirmed)
+    ? control.previousConfirmed.filter((item) => item && typeof item === 'object' && text(item.text)).slice(0, 24)
+    : [];
+  if (previousConfirmed.length > 0) {
+    sections.push('', '【上一轮已确认信息（必须完整保留，不得丢失）】');
+    previousConfirmed.forEach((item, index) => {
+      const sources = Array.isArray(item.sources) ? item.sources.filter((source) => typeof source === 'string' && source) : [];
+      const refs = sources.map((source) => `[${source}]`).join(' ');
+      sections.push(`${index + 1}. ${refs ? refs + ' ' : ''}${text(item.text)}`);
+    });
+  }
   if (Array.isArray(answers) && answers.length > 0) {
     sections.push('', '【用户对澄清问题的补充回答（已确认）】');
     answers.forEach((item, index) => {
       const sourceRef = typeof item.sourceRef === 'string' && item.sourceRef ? `[${item.sourceRef}] ` : '';
       sections.push(`${index + 1}. ${sourceRef}问：${item.question}`, `   答：${item.answer}`);
     });
+  }
+  if (acceptedDefaults.length > 0) {
+    sections.push('', '【用户已确认的模型默认处理（已确认）】');
+    sections.push('以下内容已由用户明确确认；必须写入 confirmed，sources 使用对应的 [confirm:n]，不得再列为 assumptions、questions 或未确认项。');
+    acceptedDefaults.forEach((item, index) => sections.push(`${index + 1}. [confirm:${index + 1}] ${item}`));
+  }
+  if (unconfirmedAssumptions.length > 0) {
+    sections.push('', '【用户暂不确认、先按默认继续的假设】');
+    sections.push('以下内容保持为 assumptions（blocking=false），不能写成已确认信息：');
+    unconfirmedAssumptions.forEach((item, index) => sections.push(`${index + 1}. ${item}`));
   }
   const correction = control.correction && typeof control.correction === 'object' ? control.correction : null;
   if (correction) {

@@ -22,7 +22,7 @@ window.__ModuleLoader__.load({
       'tabs.history': '历史记录',
       'input.label': '你的原始需求',
       'input.placeholder': '不用先组织语言，像聊天一样写下你想做什么、卡在哪里、希望得到什么结果……',
-      'input.hint': '写得不完整也没关系。没提到的信息会被标成“需要确认的问题”或“待核实的假设”，不会当成事实。',
+      'input.hint': '写得不完整也没关系。没提到的信息会先按默认处理或列为你确认，不会当成你明确说过的事实。',
       'input.hintResult': '修改原始需求会清空当前整理结果，需要重新生成。',
       'input.count': '{count} / {max}',
       'model.label': '生成模型',
@@ -46,20 +46,30 @@ window.__ModuleLoader__.load({
       'result.understanding': '需求理解',
       'result.goal': '核心目标',
       'result.stated': '你已明确说出的要点',
-      'result.assumptions': '待核实的假设',
-      'result.assumptionsHint': '以下是模型为补全信息做的推断，不是你的原话。',
-      'result.assumptionBlocking': '阻塞：不确认无法可靠定方案',
-      'result.assumptionNonBlocking': '非阻塞：可按假设先推进',
+      'result.assumptions': '模型暂定处理',
+      'result.assumptionsHint': '以下内容是模型让需求先继续往下走的默认处理，不是你的原话。',
+      'result.assumptionBlocking': '关键默认',
+      'result.assumptionNonBlocking': '默认处理',
       'result.assumptionImpact': '影响：{text}',
       'result.assumptionFallback': '临时处理：{text}',
       'result.sourceRaw': '来自原始需求',
       'result.sourceAnswer': '来自第 {round} 轮第 {question} 题回答',
       'result.sourceCorrection': '来自你的纠错',
+      'result.sourceConfirm': '来自你确认的默认处理',
       'result.sourceUnknown': '来源不可核对',
       'result.sourceLabel': '来源',
-      'result.questions': '需要你确认的问题',
-      'result.questionsHint': '回答后重新生成，提示词和方案会更贴合你的真实需求；暂时跳过也可以。',
+      'result.questions': '需要你确认',
+      'result.questionsHint': '直接选择、填写或修改下面的内容；确认后会按你的填写继续。',
       'result.questionsClear': '关键信息已经足够，可以直接使用下方的提示词。',
+      'result.needAnswerSection': '需要你补充的信息',
+      'result.defaultSection': '模型暂定这样处理',
+      'result.assumptionEditAria': '修改这一项的默认处理',
+      'result.assumptionEdited': '已修改；确认后按你填写的内容更新',
+      'result.assumptionSkipped': '已先跳过；继续时会保留为未确认假设',
+      'result.assumptionUnchanged': '模型暂定处理，可直接修改；不改即按此继续',
+      'result.skipAssumption': '先跳过',
+      'result.unskipAssumption': '恢复按此默认',
+      'result.confirmContinue': '确认并继续',
       'result.questionWhy': '为什么问：{why}',
       'result.answerPlaceholder': '写下你的回答（可跳过）',
       'result.answerAria': '第 {index} 个澄清问题的回答',
@@ -133,23 +143,23 @@ window.__ModuleLoader__.load({
       'footer.tip': '提示词只会在你点击“填入输入框”后进入草稿，不会自动发送。',
       'tabs.config': '配置',
       'result.clarifyTitle': '还差一点信息，暂未生成提示词',
-      'result.clarifyHint': '请回答下面的问题后继续；也可以跳过单个问题，或一键忽略全部问题直接生成。',
+      'result.clarifyHint': '请在下面的确认单里选择、填写或修改；填完点「确认并继续」，也可以跳过单项或直接按当前填写完成。',
       'result.optionsLabel': '可选回答',
       'result.optionsHint': '点选一个选项，或直接在下方输入自己的回答。',
       'result.skipQuestion': '跳过此题',
       'result.skippedQuestion': '已跳过（点击恢复）',
-      'result.finishNow': '按当前回答直接生成（不再追问）',
-      'result.discardAll': '忽略全部问答，按假设生成',
-      'result.confirmTitle': '请先确认需求理解',
-      'result.confirmHint': '请检查需求理解与假设；点击「理解正确」后才会采用最终提示词、方案与验收标准。',
-      'result.confirmYes': '理解正确，生成结果',
+      'result.finishNow': '按当前填写直接完成（不再追问）',
+      'result.discardAll': '忽略全部问答，按当前默认继续',
+      'result.confirmTitle': '请确认模型的理解',
+      'result.confirmHint': '请检查下面的确认项，可直接修改；确认后才会采用最终提示词、方案与验收标准。',
+      'result.confirmYes': '确认并继续',
       'result.confirmNo': '理解有误，纠正并重新澄清',
-      'result.blockedTitle': '还有阻塞性假设未确认',
-      'result.blockedHint': '还有 {count} 条阻塞性假设会影响方向或交付方案；可以继续澄清一轮，或明确接受假设后生成。',
+      'result.blockedTitle': '还有关键信息没确认',
+      'result.blockedHint': '还有 {count} 项关键信息暂未确认，现在生成可能偏掉。可以在下方直接修改后确认，或先继续澄清一轮。',
       'result.reclarify': '继续澄清一轮',
-      'result.acceptAssumptions': '接受假设并生成',
+      'result.acceptAssumptions': '按当前默认确认并继续',
       'result.correctTitle': '纠正模型的理解',
-      'result.correctHint': '说明哪里理解错了或补充真实情况；也可以先点条目上的「有误」。提交后会用同一草稿重新梳理。',
+      'result.correctHint': '说明哪里理解错了或补充真实情况；也可以先点已确认条目上的「有误」。默认处理可直接在上方确认单里修改。提交后会用同一草稿重新梳理。',
       'result.correctPlaceholder': '例如：预算不是 3 万而是 8 万；实际只需要 Windows，不需要移动端……',
       'result.correctSubmit': '提交纠正并重新澄清',
       'result.correctCancel': '取消',
@@ -158,7 +168,8 @@ window.__ModuleLoader__.load({
       'result.questionDecision': '本轮未提问：{reason}',
       'questionDecision.user_discard_all': '你选择了忽略全部问答直接生成',
       'questionDecision.user_finish_now': '你选择了按当前回答直接生成',
-      'questionDecision.blocking_assumptions_unresolved': '仍有阻塞性假设未确认',
+      'questionDecision.blocking_assumptions_unresolved': '仍有重要信息需要确认',
+      'questionDecision.user_confirmed_defaults': '你已确认当前默认处理',
       'questionDecision.first_pass_disabled': '首次整形不允许提问（配置覆盖）',
       'questionDecision.mode_off': '提问强度已关闭',
       'questionDecision.total_limit': '累计提问题数已用完',
@@ -167,7 +178,7 @@ window.__ModuleLoader__.load({
       'questionDecision.no_key_ambiguity': '模型判断没有需要澄清的关键歧义',
       'pending.title': '有上次未完成的澄清',
       'pending.desc': '「{text}」还有 {count} 个问题待回答，可继续上次澄清。',
-      'pending.confirmDesc': '「{text}」还有需求理解或假设等待你确认／纠正，可继续上次流程。',
+      'pending.confirmDesc': '「{text}」还有需要你确认或修改的内容，可继续上次流程。',
       'pending.resume': '继续上次澄清',
       'pending.discard': '丢弃',
       'result.questionProgress': '已提问 {asked} / {max} 个 · 已用 {rounds} / {maxRounds} 轮 · 本轮最多 {perRound} 个',
@@ -208,7 +219,7 @@ window.__ModuleLoader__.load({
       'config.maxRounds.desc': '模型最多在几轮生成中提问；达到后不再追问，只生成最终内容。',
       'config.maxRounds.unit': '{count} 轮',
       'config.requireClarity.label': '理解确认前不生成提示词',
-      'config.requireClarity.desc': '开启后，有问题时先只提问；没有问题也停在待确认，只有你点「理解正确」或选择直接生成／忽略后才输出最终提示词与方案。',
+      'config.requireClarity.desc': '开启后，有需要确认的内容时先停在确认单；即使没有提问也等你确认。只有你点「确认并继续」或选择直接生成／忽略后才输出最终提示词与方案。',
       'config.scopeNote': '全局默认作用于所有未设置会话覆盖的会话；会话覆盖只影响当前会话，保存后立即生效。',
       'config.globalSummary': '全局默认：首次提问 {ask} · 强度 {mode} · 累计 {max} 题 / 每轮 {perRound} 题 / 最多 {rounds} 轮 · 确认前不生成 {gate}',
       'config.sessionSummary': '当前会话：{summary}',
@@ -228,7 +239,7 @@ window.__ModuleLoader__.load({
       'tabs.history': 'History',
       'input.label': 'Your rough request',
       'input.placeholder': 'Write it the way you would explain it to a colleague: what you want, where you are stuck, and what a good result looks like…',
-      'input.hint': 'It does not need to be complete. Missing details are marked as questions or assumptions to verify, never as facts.',
+      'input.hint': 'It does not need to be complete. Missing details become items for you to confirm or model defaults, never facts you explicitly stated.',
       'input.hintResult': 'Editing the rough request clears the current result; generate again afterwards.',
       'input.count': '{count} / {max}',
       'model.label': 'Generation model',
@@ -252,20 +263,30 @@ window.__ModuleLoader__.load({
       'result.understanding': 'What I understood',
       'result.goal': 'Core goal',
       'result.stated': 'What you explicitly said',
-      'result.assumptions': 'Assumptions to verify',
-      'result.assumptionsHint': 'The model inferred these to fill gaps; they are not your words.',
-      'result.assumptionBlocking': 'Blocking: cannot choose a reliable plan without confirming',
-      'result.assumptionNonBlocking': 'Non-blocking: can proceed on this assumption',
+      'result.assumptions': 'Model defaults',
+      'result.assumptionsHint': 'The model chose these defaults to keep your request moving. They are not your words.',
+      'result.assumptionBlocking': 'Key default',
+      'result.assumptionNonBlocking': 'Default',
       'result.assumptionImpact': 'Impact: {text}',
       'result.assumptionFallback': 'Temporary handling: {text}',
       'result.sourceRaw': 'From original request',
       'result.sourceAnswer': 'From round {round}, answer {question}',
       'result.sourceCorrection': 'From your correction',
+      'result.sourceConfirm': 'From a default you confirmed',
       'result.sourceUnknown': 'Unverifiable source',
       'result.sourceLabel': 'Source',
-      'result.questions': 'Questions for you',
-      'result.questionsHint': 'Answer and regenerate for a closer fit. You can also skip them for now.',
+      'result.questions': 'Needs your confirmation',
+      'result.questionsHint': 'Choose, fill in or edit the items below. Continue will use your entries.',
       'result.questionsClear': 'There is enough to work with. Use the prompt below.',
+      'result.needAnswerSection': 'Information we still need from you',
+      'result.defaultSection': 'How the model plans to proceed',
+      'result.assumptionEditAria': 'Edit this default',
+      'result.assumptionEdited': 'Edited; confirming will update the result with your value',
+      'result.assumptionSkipped': 'Skipped for now; it stays an unconfirmed assumption',
+      'result.assumptionUnchanged': 'Model default. You can edit it; leaving it unchanged accepts this value.',
+      'result.skipAssumption': 'Skip for now',
+      'result.unskipAssumption': 'Restore this default',
+      'result.confirmContinue': 'Confirm and continue',
       'result.questionWhy': 'Why it matters: {why}',
       'result.answerPlaceholder': 'Type your answer (optional)',
       'result.answerAria': 'Answer to clarification question {index}',
@@ -339,23 +360,23 @@ window.__ModuleLoader__.load({
       'footer.tip': 'The prompt enters your draft only after you click “Insert into composer”. It is never sent automatically.',
       'tabs.config': 'Config',
       'result.clarifyTitle': 'A few details are still unclear — no prompt yet',
-      'result.clarifyHint': 'Answer the questions below to continue, skip individual questions, or ignore them all and generate now.',
+      'result.clarifyHint': 'Choose, fill in or edit the items below, then click “Confirm and continue”. You can also skip an item or finish from the current entries.',
       'result.optionsLabel': 'Suggested answers',
       'result.optionsHint': 'Pick an option, or type your own answer below.',
       'result.skipQuestion': 'Skip this question',
       'result.skippedQuestion': 'Skipped (click to restore)',
-      'result.finishNow': 'Generate now with current answers (no more questions)',
-      'result.discardAll': 'Ignore all answers and generate from assumptions',
-      'result.confirmTitle': 'Confirm what was understood',
-      'result.confirmHint': 'Review the understanding and assumptions. The final prompt, plan, and acceptance criteria are released only after you confirm.',
-      'result.confirmYes': 'Understanding is right — generate',
+      'result.finishNow': 'Finish with current entries (no more questions)',
+      'result.discardAll': 'Ignore all answers and use current defaults',
+      'result.confirmTitle': 'Confirm what the model understood',
+      'result.confirmHint': 'Review the items below and edit anything that is wrong. The final result is released after you confirm.',
+      'result.confirmYes': 'Confirm and continue',
       'result.confirmNo': 'Something is wrong — correct and clarify',
-      'result.blockedTitle': 'Blocking assumptions are still unconfirmed',
-      'result.blockedHint': '{count} blocking assumption(s) affect direction or delivery. Clarify one more round, or explicitly accept them before generating.',
+      'result.blockedTitle': 'Some key details still need your confirmation',
+      'result.blockedHint': '{count} key item(s) are not settled yet, so generating now may drift. Edit them below and confirm, or continue clarifying one more round.',
       'result.reclarify': 'Clarify one more round',
-      'result.acceptAssumptions': 'Accept assumptions and generate',
+      'result.acceptAssumptions': 'Confirm current defaults and continue',
       'result.correctTitle': 'Correct the model’s understanding',
-      'result.correctHint': 'Explain what is wrong or add the real facts; you can also mark items “wrong” above. The same draft will be re-shaped.',
+      'result.correctHint': 'Explain what is wrong or add the real facts, or mark confirmed items “wrong” above. Edit model defaults directly in the confirmation list. The same draft will be re-shaped.',
       'result.correctPlaceholder': 'For example: the budget is 80k, not 30k; only Windows is needed, not mobile…',
       'result.correctSubmit': 'Submit correction and clarify again',
       'result.correctCancel': 'Cancel',
@@ -364,7 +385,8 @@ window.__ModuleLoader__.load({
       'result.questionDecision': 'No questions this round: {reason}',
       'questionDecision.user_discard_all': 'You chose to ignore all answers and generate',
       'questionDecision.user_finish_now': 'You chose to generate with current answers',
-      'questionDecision.blocking_assumptions_unresolved': 'Blocking assumptions remain unresolved',
+      'questionDecision.blocking_assumptions_unresolved': 'Some important details still need confirmation',
+      'questionDecision.user_confirmed_defaults': 'You confirmed the current defaults',
       'questionDecision.first_pass_disabled': 'First-pass questions are disabled in settings',
       'questionDecision.mode_off': 'Question intensity is off',
       'questionDecision.total_limit': 'The cumulative question limit is exhausted',
@@ -373,7 +395,7 @@ window.__ModuleLoader__.load({
       'questionDecision.no_key_ambiguity': 'The model found no key ambiguity to clarify',
       'pending.title': 'Unfinished clarification from last time',
       'pending.desc': '“{text}” still has {count} unanswered questions. Continue where you left off.',
-      'pending.confirmDesc': '“{text}” still needs your confirmation or correction. Continue where you left off.',
+      'pending.confirmDesc': '“{text}” still has items for you to confirm or edit. Continue where you left off.',
       'pending.resume': 'Continue last clarification',
       'pending.discard': 'Discard',
       'result.questionProgress': '{asked} of {max} questions · {rounds} of {maxRounds} rounds · up to {perRound} this round',
@@ -414,7 +436,7 @@ window.__ModuleLoader__.load({
       'config.maxRounds.desc': 'How many generation rounds may ask questions; once reached the model only produces the final content.',
       'config.maxRounds.unit': '{count}',
       'config.requireClarity.label': 'No prompt until doubts are resolved',
-      'config.requireClarity.desc': 'When on, questions are asked first when any exist; even with zero questions the flow stops for your confirmation. The final prompt and plan are released only after you confirm or explicitly choose generate/ignore now.',
+      'config.requireClarity.desc': 'When on, the flow stops at the confirmation list whenever anything still needs your input, even with zero questions. The final prompt and plan are released only after you click “Confirm and continue” or explicitly choose generate/ignore now.',
       'config.scopeNote': 'Global defaults apply to sessions without overrides; session overrides affect only that session and apply immediately.',
       'config.globalSummary': 'Global: first-pass questions {ask} · mode {mode} · total {max} / per round {perRound} / rounds {rounds} · clarify gate {gate}',
       'config.sessionSummary': 'This session: {summary}',
@@ -502,6 +524,14 @@ window.__ModuleLoader__.load({
 .rc-badge-blocking{background:var(--dsw-alias-state-warning-primary,#d97706);color:#fff;}
 .rc-badge-muted{background:var(--dsw-alias-bg-elevated,rgba(127,127,127,.14));color:var(--dsw-alias-label-secondary);}
 .rc-assumption-meta{font-size:12px;line-height:1.55;color:var(--dsw-alias-label-secondary);overflow-wrap:anywhere;}
+.rc-section-label{margin-top:12px;margin-bottom:4px;font-weight:600;color:var(--dsw-alias-label-primary);}
+.rc-assumption-input{box-sizing:border-box;width:100%;min-height:48px;margin-top:5px;padding:7px 9px;border:1px solid var(--dsw-alias-border-l2);border-radius:7px;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font:inherit;font-size:12.5px;line-height:1.55;resize:vertical;}
+.rc-assumption-input:focus{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px;}
+.rc-assumption-input:disabled{opacity:.68;cursor:not-allowed;}
+.rc-assumption-skipped{opacity:.76;}
+.rc-assumption-status{margin-top:1px;}
+.rc-confirm-actions{padding-top:12px;margin-top:4px;}
+.rc-confirm-actions>.rc-btn-primary{margin-left:auto;min-height:32px;padding-left:14px;padding-right:14px;}
 .rc-reject-btn{flex:none;font-size:11px;line-height:1.5;padding:2px 7px;border-radius:6px;border:1px solid var(--dsw-alias-border-l2);background:transparent;color:var(--dsw-alias-label-secondary);cursor:pointer;}
 .rc-reject-btn:hover{border-color:var(--dsw-alias-state-error-primary);color:var(--dsw-alias-state-error-primary);}
 .rc-reject-active{border-color:var(--dsw-alias-state-error-primary);background:var(--dsw-alias-state-error-primary);color:#fff;}
@@ -1292,10 +1322,14 @@ window.__ModuleLoader__.load({
         onFinishNow, onDiscardAll, finishNowDisabled, ignoreDisabled, onCopy, copied, onFill, allowFill, idPrefix,
         onConfirmUnderstanding, onAcceptAssumptions, onReclarify, onStartCorrection, correcting,
         correctionText, onCorrectionTextChange, onSubmitCorrection, onCancelCorrection, canSubmitCorrection,
-        rejectedKeys, onToggleReject,
+        rejectedKeys, onToggleReject, assumptionDrafts, skippedAssumptions, onAssumptionChange,
+        onToggleSkipAssumption, onSubmitDecisions, canSubmitDecisions,
       } = props;
       const interactive = mode === 'live';
       const qs = Array.isArray(questions) ? questions : (Array.isArray(result.questions) ? result.questions : []);
+      const assumptionItems = Array.isArray(result.assumptions) ? result.assumptions : [];
+      const draftMap = assumptionDrafts && typeof assumptionDrafts === 'object' ? assumptionDrafts : {};
+      const skipMap = skippedAssumptions && typeof skippedAssumptions === 'object' ? skippedAssumptions : {};
       const isReady = result.ready !== false;
       const stage = result.stage || (!isReady ? (qs.length > 0 ? 'clarifying' : 'confirming') : 'ready');
       const sections = [];
@@ -1306,6 +1340,7 @@ window.__ModuleLoader__.load({
         const answerMatch = /^answer:R(\d+)Q(\d+)$/.exec(String(source || ''));
         if (answerMatch) return t('result.sourceAnswer', { round: answerMatch[1], question: answerMatch[2] });
         if (/^correction:/.test(String(source || ''))) return t('result.sourceCorrection');
+        if (/^confirm:/.test(String(source || ''))) return t('result.sourceConfirm');
         return t('result.sourceUnknown');
       };
       const rejectButton = (key, text) => {
@@ -1376,56 +1411,6 @@ window.__ModuleLoader__.load({
         sections.push(h('div', { key: 'understanding', className: 'rc-card' }, children));
       }
 
-      if (result.assumptions && result.assumptions.length > 0) {
-        sections.push(h(
-          'div',
-          { key: 'assumptions', className: 'rc-card rc-assumptions' },
-          h('h3', null, t('result.assumptions')),
-          h('p', { className: 'rc-subhint' }, t('result.assumptionsHint')),
-          h(
-            'ul',
-            { className: 'rc-assumption-list' },
-            result.assumptions.map((item, index) => {
-              if (!item || typeof item !== 'object') {
-                const textValue = String(item || '');
-                return h(
-                  'li',
-                  { key: `assumption-${index}`, className: 'rc-assumption-item rc-assumption-ok' },
-                  h(
-                    'div',
-                    { className: 'rc-item-main' },
-                    h('span', { className: 'rc-item-text' }, textValue),
-                    rejectButton(`assumption:${index}`, textValue),
-                  ),
-                );
-              }
-              const textValue = String(item.text || '');
-              const blocking = item.blocking === true;
-              return h(
-                'li',
-                { key: `assumption-${index}`, className: `rc-assumption-item ${blocking ? 'rc-assumption-blocking' : 'rc-assumption-ok'}` },
-                h(
-                  'div',
-                  { className: 'rc-item-main' },
-                  h(
-                    'span',
-                    { className: 'rc-item-text' },
-                    h('span', { className: `rc-badge ${blocking ? 'rc-badge-blocking' : 'rc-badge-muted'}` }, blocking ? t('result.assumptionBlocking') : t('result.assumptionNonBlocking')),
-                    textValue,
-                  ),
-                  rejectButton(`assumption:${index}`, textValue),
-                ),
-                item.impact ? h('div', { className: 'rc-assumption-meta' }, t('result.assumptionImpact', { text: item.impact })) : null,
-                item.fallback ? h('div', { className: 'rc-assumption-meta' }, t('result.assumptionFallback', { text: item.fallback })) : null,
-              );
-            }),
-          ),
-          result.assumptionWarning
-            ? h('p', { key: 'assumption-warning', className: 'rc-decision-note', role: 'status' }, result.assumptionWarning)
-            : null,
-        ));
-      }
-
       const correctionCard = correcting && interactive
         ? h(
           'div',
@@ -1462,27 +1447,26 @@ window.__ModuleLoader__.load({
 
       if (!isReady) {
         if (stage === 'confirming') {
-          sections.push(h(
+          const confirmingChildren = [
+            h('h3', { key: 'title' }, t('result.confirmTitle')),
+            h('p', { key: 'hint', className: 'rc-p' }, t('result.confirmHint')),
+          ];
+          if (assumptionItems.length === 0) confirmingChildren.push(h(
             'div',
-            { key: 'gate', className: 'rc-card rc-gate-card', role: 'status' },
-            h('h3', null, t('result.confirmTitle')),
-            h('p', { className: 'rc-p' }, t('result.confirmHint')),
-            h(
-              'div',
-              { className: 'rc-inline-actions' },
-              typeof onConfirmUnderstanding === 'function'
-                ? h('button', {
-                  type: 'button',
-                  className: 'rc-btn rc-btn-small rc-btn-primary',
-                  disabled: ignoreDisabled,
-                  onClick: onConfirmUnderstanding,
-                }, ignoreDisabled ? t('action.confirming') : t('result.confirmYes'))
-                : null,
-              canCorrect && !correcting
-                ? h('button', { type: 'button', className: 'rc-btn rc-btn-small', disabled: ignoreDisabled, onClick: onStartCorrection }, t('result.confirmNo'))
-                : null,
-            ),
+            { key: 'actions', className: 'rc-inline-actions' },
+            typeof onConfirmUnderstanding === 'function'
+              ? h('button', {
+                type: 'button',
+                className: 'rc-btn rc-btn-small rc-btn-primary',
+                disabled: ignoreDisabled,
+                onClick: onConfirmUnderstanding,
+              }, ignoreDisabled ? t('action.confirming') : t('result.confirmYes'))
+              : null,
+            canCorrect && !correcting
+              ? h('button', { type: 'button', className: 'rc-btn rc-btn-small', disabled: ignoreDisabled, onClick: onStartCorrection }, t('result.confirmNo'))
+              : null,
           ));
+          sections.push(h('div', { key: 'gate', className: 'rc-card rc-gate-card', role: 'status' }, confirmingChildren));
         } else if (stage === 'blocked') {
           sections.push(h(
             'div',
@@ -1497,18 +1481,10 @@ window.__ModuleLoader__.load({
               typeof onReclarify === 'function'
                 ? h('button', {
                   type: 'button',
-                  className: 'rc-btn rc-btn-small rc-btn-primary',
+                  className: 'rc-btn rc-btn-small',
                   disabled: ignoreDisabled,
                   onClick: onReclarify,
                 }, t('result.reclarify'))
-                : null,
-              typeof onAcceptAssumptions === 'function'
-                ? h('button', {
-                  type: 'button',
-                  className: 'rc-btn rc-btn-small',
-                  disabled: ignoreDisabled,
-                  onClick: onAcceptAssumptions,
-                }, t('result.acceptAssumptions'))
                 : null,
               canCorrect && !correcting
                 ? h('button', { type: 'button', className: 'rc-btn rc-btn-small', disabled: ignoreDisabled, onClick: onStartCorrection }, t('result.confirmNo'))
@@ -1532,6 +1508,7 @@ window.__ModuleLoader__.load({
       if (qs.length > 0) {
         if (interactive) {
           questionChildren.push(h('p', { key: 'hint', className: 'rc-subhint' }, t('result.questionsHint')));
+          questionChildren.push(h('div', { key: 'need-label', className: 'rc-mini-label rc-section-label' }, t('result.needAnswerSection')));
           if (typeof result.askedCount === 'number' && typeof result.maxQuestions === 'number') {
             const budgetText = t('result.questionProgress', {
               asked: result.askedCount,
@@ -1648,10 +1625,85 @@ window.__ModuleLoader__.load({
             }),
           ));
         }
-      } else {
+      } else if (assumptionItems.length === 0) {
         questionChildren.push(h('p', { key: 'clear', className: 'rc-ok' }, t(isReady ? 'result.questionsClear' : 'result.questions')));
       }
-      if (qs.length > 0 || isReady || stage === 'clarifying') {
+      if (assumptionItems.length > 0) {
+        questionChildren.push(h('div', { key: 'default-label', className: 'rc-mini-label rc-section-label' }, t('result.defaultSection')));
+        questionChildren.push(h('p', { key: 'default-hint', className: 'rc-subhint' }, t('result.assumptionsHint')));
+        questionChildren.push(h(
+          'ul',
+          { key: 'assumption-list', className: 'rc-assumption-list rc-confirm-list' },
+          assumptionItems.map((item, index) => {
+            const isObject = item && typeof item === 'object';
+            const original = String(isObject ? (item.text || '') : (item || ''));
+            const blocking = isObject && item.blocking === true;
+            const isSkipped = skipMap[index] === true;
+            const hasDraft = Object.prototype.hasOwnProperty.call(draftMap, index);
+            const draft = String(hasDraft ? draftMap[index] : original);
+            const isEdited = draft.trim() !== original.trim();
+            return h(
+              'li',
+              { key: `assumption-${index}`, className: `rc-assumption-item rc-confirm-item ${blocking ? 'rc-assumption-blocking' : 'rc-assumption-ok'}${isSkipped ? ' rc-assumption-skipped' : ''}` },
+              h(
+                'div',
+                { key: 'head', className: 'rc-item-main' },
+                h(
+                  'span',
+                  { key: 'text', className: 'rc-item-text' },
+                  h('span', { className: `rc-badge ${blocking ? 'rc-badge-blocking' : 'rc-badge-muted'}` }, blocking ? t('result.assumptionBlocking') : t('result.assumptionNonBlocking')),
+                  interactive ? null : original,
+                ),
+                interactive && typeof onToggleSkipAssumption === 'function'
+                  ? h('button', {
+                    type: 'button',
+                    className: `rc-btn rc-btn-small${isSkipped ? ' rc-skip-active' : ''}`,
+                    'aria-pressed': isSkipped ? 'true' : 'false',
+                    disabled: ignoreDisabled,
+                    onClick: () => onToggleSkipAssumption(index),
+                  }, isSkipped ? t('result.unskipAssumption') : t('result.skipAssumption'))
+                  : null,
+              ),
+              interactive
+                ? h('textarea', {
+                  key: 'editor',
+                  className: 'rc-textarea rc-assumption-input',
+                  value: draft,
+                  rows: 2,
+                  maxLength: MAX_ANSWER,
+                  disabled: ignoreDisabled || isSkipped,
+                  'aria-label': t('result.assumptionEditAria'),
+                  onChange: (event) => onAssumptionChange && onAssumptionChange(index, event.target.value),
+                })
+                : null,
+              interactive
+                ? h('div', { key: 'status', className: 'rc-assumption-meta rc-assumption-status', role: 'status' },
+                  isSkipped
+                    ? t('result.assumptionSkipped')
+                    : (isEdited ? t('result.assumptionEdited') : t('result.assumptionUnchanged')))
+                : null,
+              isObject && item.impact ? h('div', { key: 'impact', className: 'rc-assumption-meta' }, t('result.assumptionImpact', { text: item.impact })) : null,
+              isObject && item.fallback ? h('div', { key: 'fallback', className: 'rc-assumption-meta' }, t('result.assumptionFallback', { text: item.fallback })) : null,
+            );
+          }),
+        ));
+      }
+      if (result.assumptionWarning) {
+        questionChildren.push(h('p', { key: 'note', className: 'rc-decision-note', role: 'status' }, result.assumptionWarning));
+      }
+      if (interactive && typeof onSubmitDecisions === 'function' && (qs.length > 0 || assumptionItems.length > 0)) {
+        questionChildren.push(h(
+          'div',
+          { key: 'confirm-actions', className: 'rc-question-actions rc-confirm-actions' },
+          h('button', {
+            type: 'button',
+            className: 'rc-btn rc-btn-primary',
+            disabled: ignoreDisabled || canSubmitDecisions === false,
+            onClick: onSubmitDecisions,
+          }, ignoreDisabled ? t('action.generating') : t('result.confirmContinue')),
+        ));
+      }
+      if (qs.length > 0 || assumptionItems.length > 0 || isReady || stage === 'clarifying') {
         sections.push(h('div', { key: 'questions', className: 'rc-card' }, questionChildren));
       }
       if (isReady && result.questionDecision && typeof result.questionDecision.reason === 'string') {
@@ -1863,6 +1915,8 @@ window.__ModuleLoader__.load({
       const [correcting, setCorrecting] = useState(false);
       const [correctionText, setCorrectionText] = useState('');
       const [rejectedKeys, setRejectedKeys] = useState({});
+      const [assumptionDrafts, setAssumptionDrafts] = useState({});
+      const [skippedAssumptions, setSkippedAssumptions] = useState({});
       const [confirming, setConfirming] = useState(false);
       const [error, setError] = useState('');
       const [copyKey, setCopyKey] = useState('');
@@ -1890,6 +1944,17 @@ window.__ModuleLoader__.load({
       const questions = result && Array.isArray(result.questions) ? result.questions : [];
       const answered = questions.some((_, index) => String(answers[index] || '').trim() !== '');
       const skippedAny = questions.some((_, index) => skipped[index] === true);
+      const allQuestionsHandled = questions.every((_, index) => skipped[index] === true || String(answers[index] || '').trim() !== '');
+      const invalidAssumptionDraft = !!(result && Array.isArray(result.assumptions) && result.assumptions.some((item, index) => {
+        if (skippedAssumptions[index] === true) return false;
+        const original = typeof item === 'string' ? item : String(item && item.text || '');
+        const draft = Object.prototype.hasOwnProperty.call(assumptionDrafts, index) ? String(assumptionDrafts[index] ?? '') : original;
+        return draft.trim() === '';
+      }));
+      useEffect(() => {
+        setAssumptionDrafts({});
+        setSkippedAssumptions({});
+      }, [result]);
       const history = useHistoryList(open);
       const historyItems = history.items || [];
       const filteredHistory = filterHistory(historyItems, historyQuery);
@@ -2153,9 +2218,37 @@ window.__ModuleLoader__.load({
         return items;
       };
 
-      const confirmUnderstanding = async (acceptAssumptions = false) => {
+      const collectAssumptionDecisions = () => {
+        const accepted = [];
+        const unconfirmed = [];
+        const modifications = [];
+        const list = result && Array.isArray(result.assumptions) ? result.assumptions : [];
+        list.forEach((item, index) => {
+          const original = String(typeof item === 'string' ? item : (item && item.text) || '').trim();
+          const draftValue = Object.prototype.hasOwnProperty.call(assumptionDrafts, index)
+            ? String(assumptionDrafts[index] ?? '').trim()
+            : original;
+          if (skippedAssumptions[index] === true) {
+            if (original) unconfirmed.push(original);
+            return;
+          }
+          if (!draftValue) {
+            if (original) unconfirmed.push(original);
+            return;
+          }
+          if (original && draftValue !== original) {
+            modifications.push({ index, original, value: draftValue });
+            return;
+          }
+          if (draftValue) accepted.push(draftValue);
+        });
+        return { accepted, unconfirmed, modifications };
+      };
+
+      const confirmUnderstanding = async (acceptAssumptions = false, decisions = null) => {
         const value = raw.trim();
         if (!value) return;
+        const current = decisions || collectAssumptionDecisions();
         setConfirming(true);
         setError('');
         setCopyKey('');
@@ -2169,6 +2262,8 @@ window.__ModuleLoader__.load({
               ...(result && typeof result.draftId === 'string' && result.draftId ? { draftId: result.draftId } : {}),
               confirmUnderstanding: true,
               acceptAssumptions: acceptAssumptions === true,
+              ...(current.accepted.length > 0 ? { acceptedDefaults: current.accepted } : {}),
+              ...(current.unconfirmed.length > 0 ? { unconfirmedAssumptions: current.unconfirmed } : {}),
             }),
           });
           if (!data || data.ok !== true || !data.result || data.result.ready === false) {
@@ -2198,6 +2293,7 @@ window.__ModuleLoader__.load({
         const discardAll = !!(options && options.discardAll === true);
         const correction = !!(options && options.correction === true);
         const reclarify = !!(options && options.reclarify === true);
+        const confirmDecisions = !!(options && options.confirmDecisions === true);
         const value = raw.trim();
         if (!value) {
           setError(t('error.empty'));
@@ -2226,9 +2322,20 @@ window.__ModuleLoader__.load({
         const selectedModel = parseModelKey(modelKey);
         if (selectedModel) payload.selection = selectedModel;
         if (correction) {
-          const rejected = collectRejectedItems();
-          payload.correctionText = correctionText.trim();
+          const rejected = Array.isArray(options.rejectedItems) ? options.rejectedItems : collectRejectedItems();
+          payload.correctionText = typeof options.correctionText === 'string' ? options.correctionText : correctionText.trim();
           if (rejected.length > 0) payload.rejectedItems = rejected;
+          const clarifications = questions
+            .map((question, index) => ({
+              question: question.question,
+              answer: skipped[index] === true ? '' : String(answers[index] || '').trim(),
+            }))
+            .filter((item) => item.answer !== '');
+          if (clarifications.length > 0) payload.answers = clarifications;
+          const skippedQuestions = questions
+            .filter((_, index) => skipped[index] === true)
+            .map((question) => question.question);
+          if (skippedQuestions.length > 0) payload.skippedQuestions = skippedQuestions;
         } else if (discardAll) {
           payload.discardAll = true;
         } else {
@@ -2245,6 +2352,16 @@ window.__ModuleLoader__.load({
           if (skippedQuestions.length > 0) payload.skippedQuestions = skippedQuestions;
           if (finishNow) payload.finishNow = true;
           if (reclarify) payload.reclarify = true;
+        }
+        if (Array.isArray(options.acceptedDefaults) || Array.isArray(options.unconfirmedAssumptions)) {
+          const accepted = Array.isArray(options.acceptedDefaults) ? options.acceptedDefaults : [];
+          const unconfirmed = Array.isArray(options.unconfirmedAssumptions) ? options.unconfirmedAssumptions : [];
+          if (accepted.length > 0) payload.acceptedDefaults = accepted;
+          if (unconfirmed.length > 0) payload.unconfirmedAssumptions = unconfirmed;
+        } else if (confirmDecisions) {
+          const current = collectAssumptionDecisions();
+          if (current.accepted.length > 0) payload.acceptedDefaults = current.accepted;
+          if (current.unconfirmed.length > 0) payload.unconfirmedAssumptions = current.unconfirmed;
         }
 
         try {
@@ -2299,6 +2416,34 @@ window.__ModuleLoader__.load({
         } finally {
           if (abortRef.current === controller) abortRef.current = null;
         }
+      };
+
+      const submitDecisions = async (acceptAssumptions = false) => {
+        if (!result || invalidAssumptionDraft) return;
+        const current = collectAssumptionDecisions();
+        if (current.modifications.length > 0) {
+          const correctionLines = current.modifications
+            .map((item, index) => `${index + 1}. 原来按「${item.original}」处理，实际应为「${item.value}」`)
+            .join('\n');
+          await generate({
+            correction: true,
+            correctionText: correctionLines,
+            rejectedItems: current.modifications.map((item) => item.original),
+            acceptedDefaults: current.accepted,
+            unconfirmedAssumptions: current.unconfirmed,
+          });
+          return;
+        }
+        if (result.ready === false && (result.stage === 'confirming' || result.stage === 'blocked')) {
+          await confirmUnderstanding(result.stage === 'blocked' || acceptAssumptions === true || current.accepted.length > 0, current);
+          return;
+        }
+        await generate({
+          confirmDecisions: true,
+          finishNow: result.ready !== false,
+          acceptedDefaults: current.accepted,
+          unconfirmedAssumptions: current.unconfirmed,
+        });
       };
 
       const onAnswerChange = (index, value) => {
@@ -2657,6 +2802,17 @@ window.__ModuleLoader__.load({
                 canSubmitCorrection: correctionText.trim().length > 0 || Object.keys(rejectedKeys).some((key) => rejectedKeys[key]),
                 rejectedKeys,
                 onToggleReject: toggleReject,
+                assumptionDrafts,
+                skippedAssumptions,
+                onAssumptionChange: (index, value) => setAssumptionDrafts((previous) => ({ ...previous, [index]: String(value).slice(0, MAX_ANSWER) })),
+                onToggleSkipAssumption: (index) => setSkippedAssumptions((previous) => {
+                  const next = { ...previous };
+                  if (next[index] === true) delete next[index];
+                  else next[index] = true;
+                  return next;
+                }),
+                onSubmitDecisions: () => submitDecisions(false),
+                canSubmitDecisions: !invalidAssumptionDraft && (questions.length === 0 || allQuestionsHandled),
                 ignoreDisabled: loading || confirming,
                 idPrefix: titleId,
                 onCopy: () => copyValue(result.prompt, 'live'),

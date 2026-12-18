@@ -1059,7 +1059,7 @@ test('blocking assumptions trigger one repair, block release, and require explic
   assert.equal(first.body.result.prompt, '');
   assert.equal(first.body.result.blockingAssumptionCount, 1);
   assert.equal(first.body.result.questionDecision.reason, 'blocking_assumptions_unresolved');
-  assert.match(first.body.result.assumptionWarning, /阻塞性假设未确认/);
+  assert.match(first.body.result.assumptionWarning, /关键信息没确认/);
   assert.equal((await invoke(mounted, '/history')).body.total, 0);
   const pending = await invoke(mounted, '/pending?sessionId=s1');
   assert.equal(pending.body.pending.stage, 'blocked');
@@ -1080,7 +1080,7 @@ test('blocking assumptions trigger one repair, block release, and require explic
   assert.equal(accepted.status, 200);
   assert.equal(accepted.body.result.ready, true);
   assert.equal(accepted.body.result.blockingAccepted, true);
-  assert.match(accepted.body.result.assumptionWarning, /接受未确认的阻塞假设/);
+  assert.match(accepted.body.result.assumptionWarning, /按当前默认继续/);
   assert.match(accepted.body.result.prompt, /^阻塞候选核心提示词/);
   assert.match(accepted.body.result.prompt, /1\. 比较选型：给出两种预算方案/);
   assert.equal(mounted.calls.llm.length, 2);
@@ -1247,4 +1247,292 @@ test('answers are sent with stable source refs and unverifiable confirmed source
   assert.equal(history.body.items[0].rounds.length, 1);
   assert.deepEqual(history.body.items[0].rounds[0].answers, [{ question: '数据从哪里来？', answer: '财务系统导出', ref: 'R1Q1' }]);
   assert.equal((await invoke(mounted, '/pending?sessionId=s1')).body.pending, null);
+});
+
+test('confirming accepted defaults calls the model, upgrades confirm sources, keeps skipped defaults as assumptions, and updates the same history', async () => {
+  const firstReply = {
+    title: '默认模板草稿',
+    restatement: '用户想要一份清晰的整理结果。',
+    goal: '得到可直接使用的结构化提示词。',
+    confirmed: [
+      { text: '需要一份整理结果', sources: ['raw'] },
+      { text: '希望安排得轻松省心', sources: ['raw'] },
+    ],
+    assumptions: [
+      { text: '默认使用中文模板', blocking: false, impact: '决定输出语言', fallback: '中文' },
+      { text: '默认保留每周日休息', blocking: false, impact: '影响排期', fallback: '周日不安排' },
+    ],
+    questions: [],
+    prompt: '默认候选核心提示词',
+    plan: [{ title: '整理内容', detail: '按模板整理' }],
+    acceptance: ['输出完整模板'],
+  };
+  const secondReply = {
+    title: '确认默认后的结果',
+    restatement: '使用中文模板，并明确保留每周日休息。',
+    goal: '得到可直接使用的结构化提示词。',
+    confirmed: [
+      { text: '需要一份整理结果', sources: ['raw'] },
+      { text: '希望安排得轻松省心', sources: ['raw'] },
+      { text: '使用中文模板', sources: ['confirm:1'] },
+    ],
+    assumptions: [
+      { text: '保留每周日休息', blocking: false, impact: '影响排期', fallback: '周日不安排' },
+    ],
+    questions: [],
+    prompt: '确认默认后的核心提示词',
+    plan: [{ title: '按中文模板整理', detail: '不安排周日事项' }],
+    acceptance: ['输出完整模板且不排周日'],
+  };
+  const mounted = mount({ stream: repliesStream([firstReply, secondReply]) });
+  await invoke(mounted, '/config', {
+    scope: 'global',
+    values: { questionMode: 'smart', maxQuestions: 3, maxQuestionsPerRound: 3, maxRounds: 2, requireClarity: true },
+  }, { method: 'PUT' });
+  const first = await invoke(mounted, '/refine', { rawText: '帮我整理一下，平时周日要休息', sessionId: 's1' }, { method: 'POST' });
+  assert.equal(first.status, 200);
+  assert.equal(first.body.result.stage, 'confirming');
+  assert.equal(first.body.result.assumptions.length, 2);
+  assert.equal(mounted.calls.llm.length, 1);
+  const draftId = first.body.draftId;
+
+  const confirmed = await invoke(mounted, '/refine', {
+    rawText: '帮我整理一下，平时周日要休息',
+    sessionId: 's1',
+    draftId,
+    confirmUnderstanding: true,
+    acceptedDefaults: ['默认使用中文模板'],
+    unconfirmedAssumptions: ['默认保留每周日休息'],
+  }, { method: 'POST' });
+  assert.equal(confirmed.status, 200);
+  assert.equal(mounted.calls.llm.length, 2);
+  const prompt = promptOf(mounted.calls.llm[1]);
+  assert.match(prompt, /\[confirm:1\] 默认使用中文模板/);
+  assert.match(prompt, /【上一轮已确认信息（必须完整保留，不得丢失）】/);
+  assert.match(prompt, /需要一份整理结果/);
+  assert.match(prompt, /希望安排得轻松省心/);
+  assert.match(prompt, /默认保留每周日休息/);
+  assert.match(prompt, /本轮禁止再提问/);
+  assert.equal(confirmed.body.confirmed, true);
+  assert.equal(confirmed.body.result.ready, true);
+  assert.match(confirmed.body.result.prompt, /^确认默认后的核心提示词/);
+  assert.doesNotMatch(confirmed.body.result.prompt, /默认候选核心提示词/);
+  assert.match(confirmed.body.result.promptCore, /^确认默认后的核心提示词/);
+  assert.deepEqual(confirmed.body.result.confirmed[2], { text: '使用中文模板', sources: ['confirm:1'] });
+  assert.equal(confirmed.body.result.assumptions.length, 1);
+  assert.equal(confirmed.body.result.assumptions[0].text, '保留每周日休息');
+  assert.equal(confirmed.body.result.assumptions[0].blocking, false);
+  assert.equal((await invoke(mounted, '/pending?sessionId=s1')).body.pending, null);
+  const history = await invoke(mounted, '/history?sessionId=s1');
+  assert.equal(history.body.total, 1);
+  assert.equal(history.body.items[0].id, draftId);
+  assert.match(history.body.items[0].result.prompt, /^确认默认后的核心提示词/);
+  assert.deepEqual(history.body.items[0].result.confirmed[2].sources, ['confirm:1']);
+});
+
+test('confirming defaults keeps previously confirmed correction provenance when the model updates the result', async () => {
+  const initialReply = {
+    title: '旧安排',
+    restatement: '先按一般安排处理。',
+    confirmed: [{ text: '需要周末活动安排', sources: ['raw'] }],
+    assumptions: [{ text: '默认周六出发', blocking: false, impact: '出发日', fallback: '周六' }],
+    questions: [],
+    prompt: '旧核心提示词',
+    plan: [], acceptance: [],
+  };
+  const correctedReply = {
+    title: '改为周日出发',
+    restatement: '改为周日出发，具体时间待确认。',
+    confirmed: [{ text: '最终改为周日出发', sources: ['correction:1'] }],
+    assumptions: [{ text: '默认上午出发', blocking: false, impact: '集合时间', fallback: '上午' }],
+    questions: [],
+    prompt: '纠错候选核心提示词',
+    plan: [], acceptance: [],
+  };
+  const finalReply = {
+    title: '周日周日上午出发安排',
+    restatement: '确认周日出发，并在上午出发。',
+    confirmed: [
+      { text: '最终改为周日出发', sources: ['correction:1'] },
+      { text: '上午出发', sources: ['confirm:1'] },
+    ],
+    assumptions: [],
+    questions: [],
+    prompt: '最终更新核心提示词',
+    plan: [{ title: '按周日上午安排', detail: '确认时间' }],
+    acceptance: ['周日出发'],
+  };
+  const mounted = mount({ stream: repliesStream([initialReply, correctedReply, finalReply]) });
+  const rawText = '周末安排一次活动';
+  const first = await invoke(mounted, '/refine', { rawText, sessionId: 's1' }, { method: 'POST' });
+  assert.equal(first.body.result.ready, true);
+  const draftId = first.body.draftId;
+  const corrected = await invoke(mounted, '/refine', {
+    rawText, sessionId: 's1', draftId, correction: true, correctionText: '不是周六，改为周日出发', rejectedItems: ['默认周六出发'],
+  }, { method: 'POST' });
+  assert.equal(corrected.body.result.stage, 'confirming');
+  assert.deepEqual(corrected.body.result.confirmed, [{ text: '最终改为周日出发', sources: ['correction:1'] }]);
+  const confirmed = await invoke(mounted, '/refine', {
+    rawText, sessionId: 's1', draftId, confirmUnderstanding: true, acceptedDefaults: ['默认上午出发'],
+  }, { method: 'POST' });
+  assert.equal(confirmed.status, 200);
+  assert.equal(mounted.calls.llm.length, 3);
+  const prompt = promptOf(mounted.calls.llm[2]);
+  assert.match(prompt, /【上一轮已确认信息（必须完整保留，不得丢失）】/);
+  assert.match(prompt, /\[correction:1\] 最终改为周日出发/);
+  assert.equal(confirmed.body.result.ready, true);
+  assert.deepEqual(confirmed.body.result.confirmed, [
+    { text: '最终改为周日出发', sources: ['correction:1'] },
+    { text: '上午出发', sources: ['confirm:1'] },
+  ]);
+  const history = await invoke(mounted, '/history?sessionId=s1');
+  assert.equal(history.body.total, 1);
+  assert.equal(history.body.items[0].id, draftId);
+  assert.match(history.body.items[0].result.promptCore, /^最终更新核心提示词/);
+  assert.deepEqual(history.body.items[0].result.confirmed[0].sources, ['correction:1']);
+});
+
+test('editing an assumed default uses correction and accepted defaults together, preserving history until confirm', async () => {
+  const initialReply = {
+    title: '旧默认处理',
+    restatement: '用户希望定期收到提醒。',
+    confirmed: [{ text: '需要提醒', sources: ['raw'] }],
+    assumptions: [
+      { text: '默认用中文模板', blocking: false, impact: '输出语言', fallback: '中文' },
+      { text: '默认每周一提醒', blocking: false, impact: '决定提醒日期', fallback: '周一' },
+    ],
+    questions: [],
+    prompt: '旧核心提示词',
+    plan: [{ title: '发送提醒', detail: '周一发送' }],
+    acceptance: ['按时提醒'],
+  };
+  const correctedReply = {
+    title: '修正后的提醒安排',
+    restatement: '使用中文模板，并在每周五提醒。',
+    confirmed: [
+      { text: '使用中文模板', sources: ['confirm:1'] },
+      { text: '每周五提醒', sources: ['correction:1'] },
+    ],
+    assumptions: [],
+    questions: [],
+    prompt: '更新后的核心提示词',
+    plan: [{ title: '周五发送提醒', detail: '按修正后的时间' }],
+    acceptance: ['提醒时间为周五'],
+  };
+  const mounted = mount({ stream: repliesStream([initialReply, correctedReply]) });
+  const rawText = '定期提醒我处理事项';
+  const first = await invoke(mounted, '/refine', { rawText, sessionId: 's1' }, { method: 'POST' });
+  assert.equal(first.body.result.ready, true);
+  const draftId = first.body.draftId;
+  const corrected = await invoke(mounted, '/refine', {
+    rawText,
+    sessionId: 's1',
+    draftId,
+    correction: true,
+    correctionText: '原来按「默认每周一提醒」处理，实际应为「每周五提醒」',
+    rejectedItems: ['默认每周一提醒'],
+    acceptedDefaults: ['默认用中文模板'],
+  }, { method: 'POST' });
+  assert.equal(corrected.status, 200);
+  assert.equal(mounted.calls.llm.length, 2);
+  const prompt = promptOf(mounted.calls.llm[1]);
+  assert.match(prompt, /【用户纠错（来源 \[correction:1\]，最高优先级）】/);
+  assert.match(prompt, /\[confirm:1\] 默认用中文模板/);
+  assert.match(prompt, /原来按「默认每周一提醒」处理，实际应为「每周五提醒」/);
+  assert.equal(corrected.body.result.stage, 'confirming');
+  assert.equal(corrected.body.result.prompt, '');
+  assert.equal((await invoke(mounted, '/history?sessionId=s1')).body.items[0].result.promptCore, '旧核心提示词');
+  const pendingBefore = await invoke(mounted, '/pending?sessionId=s1');
+  assert.equal(pendingBefore.body.pending.stage, 'confirming');
+  assert.equal(pendingBefore.body.pending.candidate.prompt.includes('更新后的核心提示词'), true);
+  const confirmed = await invoke(mounted, '/refine', {
+    rawText, sessionId: 's1', draftId, confirmUnderstanding: true,
+  }, { method: 'POST' });
+  assert.equal(confirmed.status, 200);
+  assert.equal(confirmed.body.result.ready, true);
+  assert.match(confirmed.body.result.promptCore, /^更新后的核心提示词/);
+  assert.deepEqual(confirmed.body.result.confirmed.map((item) => item.sources), [['confirm:1'], ['correction:1']]);
+  assert.equal(mounted.calls.llm.length, 2);
+  const history = await invoke(mounted, '/history?sessionId=s1');
+  assert.equal(history.body.total, 1);
+  assert.equal(history.body.items[0].id, draftId);
+  assert.match(history.body.items[0].result.prompt, /^更新后的核心提示词/);
+  assert.equal((await invoke(mounted, '/pending?sessionId=s1')).body.pending, null);
+});
+
+test('follow-up answers after a correction keep prior correction provenance instead of reverting to old facts', async () => {
+  const replies = [
+    {
+      title: '周六出发旧安排',
+      restatement: '默认周六出发。',
+      confirmed: [{ text: '周末安排一次活动', sources: ['raw'] }],
+      assumptions: [{ text: '默认周六出发', blocking: false, impact: '日期', fallback: '周六' }],
+      questions: [],
+      prompt: '旧核心提示词',
+      plan: [], acceptance: [],
+    },
+    {
+      title: '改为周日出发',
+      restatement: '改为周日出发，还需确认是否带天幕。',
+      confirmed: [{ text: '最终改为周日出发', sources: ['correction:1'] }],
+      assumptions: [{ text: '默认安排半天活动', blocking: false, impact: '行程长度', fallback: '半天' }],
+      questions: [{ question: '是否需要带天幕？', why: '影响装备清单', options: ['需要', '不需要'] }],
+      prompt: '纠错候选核心提示词',
+      plan: [], acceptance: [],
+    },
+    {
+      title: '周日出发并带天幕',
+      restatement: '周日出发，并需要带天幕。',
+      confirmed: [
+        { text: '最终改为周日出发', sources: ['correction:1'] },
+        { text: '需要带天幕', sources: ['answer:R1Q1'] },
+      ],
+      assumptions: [],
+      questions: [],
+      prompt: '最终周日带天幕核心提示词',
+      plan: [{ title: '准备天幕', detail: '带好地钉风绳' }],
+      acceptance: ['周日出发并携带天幕'],
+    },
+  ];
+  const mounted = mount({ stream: repliesStream([...replies]) });
+  const rawText = '周末安排一次活动';
+  const first = await invoke(mounted, '/refine', { rawText, sessionId: 's1' }, { method: 'POST' });
+  assert.equal(first.body.result.ready, true);
+  const draftId = first.body.draftId;
+  const corrected = await invoke(mounted, '/refine', {
+    rawText, sessionId: 's1', draftId, correction: true, correctionText: '不是周六，改为周日出发', rejectedItems: ['默认周六出发'],
+  }, { method: 'POST' });
+  assert.equal(corrected.status, 200);
+  assert.equal(corrected.body.result.stage, 'clarifying');
+  assert.equal(corrected.body.result.questions.length, 1);
+  assert.equal(corrected.body.result.forceConfirm, true);
+  const followUp = await invoke(mounted, '/refine', {
+    rawText, sessionId: 's1', draftId, forceConfirm: true,
+    answers: [{ question: '是否需要带天幕？', answer: '需要' }],
+  }, { method: 'POST' });
+  assert.equal(followUp.status, 200);
+  assert.equal(mounted.calls.llm.length, 3);
+  const prompt = promptOf(mounted.calls.llm[2]);
+  assert.match(prompt, /【上一轮已确认信息（必须完整保留，不得丢失）】/);
+  assert.match(prompt, /\[correction:1\] 最终改为周日出发/);
+  assert.match(prompt, /上一轮已确认信息仍然有效，必须保留其事实与来源标识/);
+  assert.match(prompt, /\[answer:R1Q1\] 问：是否需要带天幕？/);
+  assert.equal(followUp.body.result.stage, 'confirming');
+  const confirmedItems = followUp.body.result.confirmed;
+  assert.ok(confirmedItems.some((item) => item.text === '最终改为周日出发' && item.sources.includes('correction:1')));
+  assert.ok(confirmedItems.some((item) => item.text === '需要带天幕' && item.sources.some((source) => source.startsWith('answer:'))));
+  // Before confirmation the old history prompt stays untouched.
+  assert.equal((await invoke(mounted, '/history?sessionId=s1')).body.items[0].result.promptCore, '旧核心提示词');
+  const confirmed = await invoke(mounted, '/refine', {
+    rawText, sessionId: 's1', draftId, confirmUnderstanding: true,
+  }, { method: 'POST' });
+  assert.equal(confirmed.status, 200);
+  assert.equal(confirmed.body.result.ready, true);
+  assert.equal(mounted.calls.llm.length, 3);
+  assert.match(confirmed.body.result.promptCore, /^最终周日带天幕核心提示词/);
+  assert.ok(confirmed.body.result.confirmed.some((item) => item.sources.includes('correction:1')));
+  const history = await invoke(mounted, '/history?sessionId=s1');
+  assert.equal(history.body.total, 1);
+  assert.equal(history.body.items[0].id, draftId);
+  assert.equal(history.body.items[0].rounds.some((round) => round.kind === 'correction'), true);
 });
