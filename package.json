@@ -20,6 +20,9 @@
   ],
   "description": "Turn rough requirements into self-contained structured prompts with user-confirmed understanding, correction rounds, blocking assumption handling, source-traceable confirmed items, configurable question budgets, and one history record per shaping flow inside DSH.",
   "type": "module",
+  "scripts": {
+    "test": "node --test"
+  },
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
