@@ -1,6 +1,6 @@
 {
   "name": "@local/dsh-requirement-coach",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "private": true,
   "license": "MIT",
   "repository": {
@@ -42,7 +42,7 @@
     "LICENSE"
   ],
   "engines": {
-    "dsh": "^0.3.0-rc.2"
+    "dsh": "^0.3.0-rc.2 || ^0.4.0-rc.1"
   },
   "dsh": {
     "bundle": {
