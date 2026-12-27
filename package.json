@@ -1,6 +1,6 @@
 {
   "name": "@local/dsh-requirement-coach",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "private": true,
   "license": "MIT",
   "repository": {
@@ -18,7 +18,7 @@
     "requirements",
     "prompt-builder"
   ],
-  "description": "Turn rough requirements into self-contained structured prompts with user-confirmed understanding, correction rounds, blocking assumption handling, source-traceable confirmed items, configurable question budgets, and one history record per shaping flow inside DSH.",
+  "description": "Confirmation-first requirement shaping for DeepSeek Harness: the model prepares a draft, structured questions with suggested options, and editable defaults; users revise only inaccurate items, then receive a self-contained prompt with an action plan, acceptance criteria, traceable sources, and local history.",
   "type": "module",
   "scripts": {
     "test": "node --test"
